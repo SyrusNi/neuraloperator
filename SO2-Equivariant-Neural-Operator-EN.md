@@ -1,0 +1,195 @@
+# SO(2) Equivariant Neural Operator (Rectangular Domain, Approximate)
+
+**Goal**
+Build a function-to-function G-equivariant neural operator with G = SO(2), implemented on a rectangular grid. Equivariance is approximate due to discretization and rectangular truncation, but the design enforces the SO(2) structure by construction.
+
+**Core Idea (High-Level)**
+- Use angular Fourier basis `e^{i m theta}` as SO(2) irreducible representations.
+- Use analytic radial basis (default: Fourier-Bessel) and construct basis functions directly on the rectangular grid.
+- Project the input function onto these bases using discrete summation (grid-based quadrature).
+- Apply linear transforms **within each m only** (no cross-m mixing) to preserve equivariance.
+- Use pointwise nonlinearity in spatial domain (equivariance-safe).
+- Reconstruct back to the rectangular grid with the same bases.
+
+**Equivariance Rules**
+- Pointwise nonlinearity preserves equivariance (see 2-27 image).
+- Projection and group action commute; basis-domain transforms preserve equivariance (see 3-1 image).
+- Any cross-m mixing breaks SO(2) equivariance.
+
+**Domain & Boundary**
+- Domain is a full rectangle (no inscribed-circle cropping).
+- Boundary condition is unknown but consistent within the dataset.
+- Equivariance is approximate due to rectangular truncation and discretization.
+
+**Basis Choice**
+- Angular: `e^{i m theta}`.
+- Radial (default): Fourier-Bessel `J_m(alpha_{m,l} * r / R)`.
+- Alternatives (future): Zernike / Laguerre-Gaussian / RBF.
+
+**Approximate Equivariance Sources**
+- Rectangular truncation breaks continuous orthogonality.
+- Discrete sampling turns integrals into sums.
+
+**Optional: Discrete Orthonormalization (Switchable)**
+- Orthonormalize bases under discrete inner product to improve projection-reconstruction stability.
+- Default QR; Cholesky is faster but more fragile; SVD fallback for robustness.
+
+**Module Map (Conceptual)**
+- `BasisBuilder`: construct `phi_{m,l}(x,y)` on the rectangular grid.
+- `Projector`: compute coefficients `c_{m,l}` by discrete summation.
+- `CoeffOperator`: per-m linear transform (block diagonal, no cross-m and no cross-channel mixing).
+- `Nonlinearity`: spatial pointwise (default) or coefficient-gated.
+- `Reconstructor`: reconstruct output from coefficients.
+- `Ortho(Optional)`: discrete orthonormalization pre-process.
+
+**Experiments (Updated)**
+- Equivariance test: random rotations, compare `f(Rx)` vs `R f(x)` (L2 / relative / spectral consistency).
+- Baseline: FNO vs SO(2)-eq NO (rotation generalization, sample efficiency).
+- Nonlinearity: spatial pointwise vs coefficient-gated.
+- Boundary condition sensitivity: Dirichlet/Neumann assumption stability.
+- Efficiency: speed / memory / params vs FNO.
+- PINO: `L_data` vs `L_data + L_pde` stability.
+
+**Defaults (if not specified)**
+- `cx = W/2`, `cy = H/2` (grid center).
+- `R = min(H, W) / 2`.
+- `m_max = 16`.
+- `deltaA = 1` (uniform grid weight; can be scaled if physical units are used).
+- Complex dtype for coefficients and bases.
+- Default nonlinearity is spatial pointwise.
+
+**TODO List**
+- Define coordinate origin `c=(cx,cy)` and default `R`.
+- Implement Fourier-Bessel radial basis and precompute `alpha_{m,l}`.
+- Build basis matrix `Phi` on rectangular grid; support complex dtype and conjugate symmetry.
+- Add discrete orthonormalization switch (QR default, SVD fallback).
+- Implement projector/reconstructor (sum-based quadrature).
+- Implement block-diagonal (per-m) linear transforms.
+- Use spatial pointwise nonlinearity as default.
+- Plug SO(2) block into FNO (replace SpectralConv; keep lifting/projection/skip).
+- Allow `m_max` (default 16) and radial basis count `L` as constructor params.
+- Add stability/regression tests (numerical errors, convergence, perf/memory).
+- Produce reproducible configs and docs.
+
+**Orthonormalization Error Metrics (Quantitative)**
+- Discrete Gram: `G = Phi^H W Phi`, measure `||G - I||_F` or `max|G - I|`.
+- Basis deviation: `err_k = ||phi_k - Phi_tilde Phi_tilde^H W phi_k|| / ||phi_k||`, track mean/max.
+- Random reconstruction: compare `||x - x̂|| / ||x||` (before vs after ortho).
+- Rule of thumb: `1e-3 ~ 1e-2` indicates small shape change.
+
+**Pseudocode (High-Level)**
+```text
+Input: x (function sampled on rectangular grid)
+Precompute: angular Fourier + radial basis => Phi
+Optional: orthonormalize to Phi_tilde
+
+# Project
+c = Project(x, Phi or Phi_tilde)
+
+# Equivariant linear transform (per m)
+for each m:
+    c_m = A_m(c_m)  # no cross-m mixing, no cross-channel mixing
+
+# Nonlinearity
+if spatial_nonlin:
+    x_tmp = Reconstruct(c, Phi or Phi_tilde)
+    x_tmp = sigma(x_tmp)
+    c = Project(x_tmp, Phi or Phi_tilde)
+else:
+    c = gated_nonlin(c)
+
+# Reconstruct
+x_out = Reconstruct(c, Phi or Phi_tilde)
+
+Output: x_out
+```
+
+**Pseudocode (Detailed)**
+```python
+  # ------------------------------------------
+  # Precompute basis (once)
+  # ------------------------------------------
+  def build_basis(H, W, m_max=16, L=K, R=None, orth=True, method="qr"):
+      if R is None:
+          R = min(H, W) / 2.0
+      # grid in physical coords
+      xs = linspace(-W/2, W/2, W)
+      ys = linspace(-H/2, H/2, H)
+      X, Y = meshgrid(xs, ys)  # (H,W)
+
+      r = sqrt(X**2 + Y**2)
+      theta = atan2(Y, X)
+
+      # precompute Bessel zeros alpha_{m,ℓ}
+      alpha = besselj_zeros(m_max, L)  # shape: (m_max+1, L)
+
+      # build basis matrix Φ: shape (Npix, Ktotal)
+      basis = []
+      for m in range(-m_max, m_max+1):
+          abs_m = abs(m)
+          for l in range(L):
+              radial = jv(abs_m, alpha[abs_m, l] * r / R)
+              angular = exp(1j * m * theta)
+              phi = angular * radial  # (H,W)
+              basis.append(phi.reshape(-1))  # vector length Npix
+
+      Φ = stack(basis, axis=1)  # (Npix, Ktotal)
+      W = (dx * dy) * I         # uniform weights
+
+      if orth:
+          # QR (weighted)
+          A = sqrt(W) @ Φ
+          Q, R = qr(A)                   # Q: (Npix,K), R: (K,K)
+          Φ_tilde = inv(sqrt(W)) @ Q
+          return Φ_tilde
+      else:
+          return Φ
+
+
+  # ------------------------------------------
+  # Forward operator block
+  # ------------------------------------------
+  def so2_operator_forward(x, Φ, A_m, m_max, L, orth=True):
+      # x: (B, C, H, W) real
+      B, C, H, W = x.shape
+      Npix = H*W
+      Ktotal = (2*m_max+1)*L
+
+      # project to coefficients
+      # c: (B,C,Ktotal) complex
+      c = einsum("bcn, nk -> bck", x_flat, Φ.conj())
+
+      # reshape by m
+      c = c.reshape(B, C, 2*m_max+1, L)
+      # A_m: (2*m_max+1, L, L) or low-rank
+      c_out = []
+      for mi in range(2*m_max+1):
+          # (B,C,L) -> (B,C,L)
+          c_out.append(einsum("bcl, ll2 -> bcl2", c[:,:,mi,:], A_m[mi]))
+      c_out = stack(c_out, axis=2)  # (B,C,2m+1,L)
+
+      # optional nonlinearity
+      # either in coeff space or back to spatial
+      # coeff gated nonlinearity:
+      # c_out = c_out * act(abs(c_out)) / (abs(c_out)+eps)
+
+      # reconstruct
+      c_out = c_out.reshape(B, C, Ktotal)
+      x_rec = einsum("bck, nk -> bcn", c_out, Φ)  # (B,C,Npix)
+      x_rec = x_rec.reshape(B, C, H, W)
+
+      # pointwise nonlinearity (if chosen in spatial)
+      return x_rec
+
+  ———
+```
+
+**Note References (Images)**
+- 2-27: pointwise nonlinearity preserves equivariance.
+![[Pasted image 20260207222153.png]]
+- 3-1: projection commutes with group action; basis-domain transform is equivariant.
+![[Pasted image 20260301171257.png]]
+
+**Implementation Notes**
+- Complex dtype is intended and should match FNO's complex handling.
+- Default nonlinearity is spatial pointwise (equivariance-safe).
