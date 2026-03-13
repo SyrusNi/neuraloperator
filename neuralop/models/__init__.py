@@ -1,4 +1,6 @@
 from .fno import TFNO, FNO
+from .so2fno import SO2FNO
+from .hybrid_fno import HybridFNO
 
 # only import SFNO if torch_harmonics is built locally
 try:
