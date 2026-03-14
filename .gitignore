@@ -83,3 +83,5 @@ target/
 /checkpoints
 /data
 /models
+/experiments
+/wandb

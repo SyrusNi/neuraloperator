@@ -74,6 +74,27 @@ Results (lower is better):
 - HybridFNO: `16_h1=0.5183`, `16_l2=0.2960`, `32_h1=0.6573`, `32_l2=0.2928`.
 - Note: HybridFNO improves L2 vs both baselines, but H1 remains worse than pure FNO.
 
+
+**Progress Summary (as of 2026-03-14)**
+- Implemented SO2-equivariant layer + SO2FNO and HybridFNO models.
+- Added baseline training scripts: `scripts/fno_darcy_baseline.py` and `scripts/hybrid_fno_darcy_baseline.py` with optional wandb logging and step-level loss tracking.
+- Added sbatch scripts: `scripts/fno_darcy_baseline.sbatch`, `scripts/hybrid_fno_darcy_baseline.sbatch`, with run-dir creation for reproducibility.
+- Added model checkpoint saving and device/GPU utilization prints (via `nvidia-smi`).
+- Verified Darcy 421 dataset size: train=4000, test=1000 (in `data/PDE`).
+- Local CPU sanity run succeeded; GPU utilization on cluster still needs verification.
+
+**Open Issues / Difficulties**
+- GPU utilization often shows 0; need to confirm model/batches are on CUDA and that GPU is actually doing work.
+- `models/` is a symlink in some environments; save failures can occur. Prefer saving under run directory or a workspace-local path.
+- W&B real-time curves require online mode and API key; otherwise logs stay local/offline.
+- Short runs (e.g., 2 epochs) are dominated by startup overhead; speed comparisons may be misleading.
+
+**Next Directions**
+- Verify GPU usage on A800: print device of model/batch and run a mid-training `nvidia-smi` snapshot.
+- Add per-batch timing (or average time per epoch) and tune `num_workers`/`pin_memory` to keep GPU busy.
+- Run full baseline (n_train=1000, n_test=200, res=421) and record metrics for comparison.
+- Decide on long-run comparison protocol (same resolution vs cross-resolution) and log results to doc.
+
 **Potential Improvement Branches**
 - Radial-only schedule: fix m_max=8, increase n_radial (test H1 sensitivity).
 - Orthonormalization method: compare QR vs SVD (stability vs speed).
@@ -105,8 +126,17 @@ Results (lower is better):
 - [DONE] Support max_n_modes and low-frequency training schedules.
 - [DONE] Add HybridFNO (layer-wise SO2/FNO mix).
 - [DONE] Record best run config and results for reproduction.
+- [DONE] Add FNO baseline training script aligned with paper settings (batch_norm, rel L2, wandb optional).
+- [DONE] Add HybridFNO baseline training script aligned with same settings.
+- [DONE] Add sbatch scripts for FNO/HybridFNO baselines with run-dir creation.
+- [DONE] Add model checkpoint saving for baselines.
+- [DONE] Add device/GPU utilization prints in baselines.
+- [DONE] Add step-level wandb logging for training loss.
 - [TODO] Add stability/regression tests (numerical errors, convergence, perf/memory).
 - [TODO] Produce a single CLI script for reproducing all runs end-to-end.
+- [TODO] Add per-batch timing to compare CPU/GPU throughput.
+- [TODO] Confirm GPU utilization on cluster with mid-training nvidia-smi + device checks.
+- [TODO] Save eval metrics JSON into run directory for reproducibility.
 
 **Orthonormalization Error Metrics (Quantitative)**
 - Discrete Gram: `G = Phi^H W Phi`, measure `||G - I||_F` or `max|G - I|`.
