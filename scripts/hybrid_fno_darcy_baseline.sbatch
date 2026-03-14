@@ -6,30 +6,29 @@
 #SBATCH -n 1
 #SBATCH --gres=gpu:1
 #SBATCH -t 4:00:00
-#SBATCH -o experiments/%j.out
-#SBATCH -e experiments/%j.err
+#SBATCH -o /dev/null
+#SBATCH -e /dev/null
 
 set -euo pipefail
 
 cd /remote-home1/zfhe/projects_nsd/neuraloperator
 
-RUN_DIR="./experiments/$(date +%m%d)-train-$SLURM_JOB_ID"
+RUN_DIR="./experiments/$(date +%m%d)-${SLURM_JOB_ID}-hybrid-fno-darcy-baseline"
 mkdir -p "$RUN_DIR"
 cp scripts/hybrid_fno_darcy_baseline.sbatch "$RUN_DIR"/
+exec > >(tee -a "$RUN_DIR/stdout.log") 2> >(tee -a "$RUN_DIR/stderr.log" >&2)
 
 if [ -f "$HOME/.bashrc" ]; then
   source "$HOME/.bashrc"
 fi
 
 conda run -n neural python scripts/hybrid_fno_darcy_baseline.py \
+  --run-dir "$RUN_DIR" \
   --data-root data/PDE \
   --train-resolution 421 \
   --test-resolutions 421 \
   --n-train 1000 \
   --n-test 200 \
-  --batch-size 512 \
+  --batch-size 64 \
   --test-batch-size 128 \
-  --epochs 100 \
-  --wandb \
-  --wandb-project neuraloperator \
-  --wandb-run-name hybrid_fno_darcy_baseline
+  --epochs 100

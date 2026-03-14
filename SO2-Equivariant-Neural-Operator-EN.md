@@ -1,262 +1,274 @@
-# SO(2) Equivariant Neural Operator (Rectangular Domain, Approximate)
+# SO(2) Equivariant Neural Operator on Rectangular Grids
 
-**Goal**
-Build a function-to-function G-equivariant neural operator with G = SO(2), implemented on a rectangular grid. Equivariance is approximate due to discretization and rectangular truncation, but the design enforces the SO(2) structure by construction.
+## Goal
+Build and evaluate an approximately SO(2)-equivariant neural operator on rectangular grids, then determine whether the equivariant structure improves generalization enough to justify its extra complexity relative to standard FNO.
 
-**Core Idea (High-Level)**
-- Use angular Fourier basis `e^{i m theta}` as SO(2) irreducible representations.
-- Use analytic radial basis (default: Fourier-Bessel) and construct basis functions directly on the rectangular grid.
-- Project the input function onto these bases using discrete summation (grid-based quadrature).
-- Apply linear transforms **within each m only** (no cross-m mixing) to preserve equivariance.
-- Use pointwise nonlinearity in spatial domain (equivariance-safe).
-- Reconstruct back to the rectangular grid with the same bases.
+## Current Design
+- Angular basis: `e^{i m theta}`.
+- Radial basis: Fourier-Bessel by default.
+- Projection/reconstruction: discrete summation on the rectangular grid.
+- Linear operator: block diagonal in `m`; no cross-`m` mixing.
+- Nonlinearity: spatial pointwise nonlinearity after reconstruction.
+- Equivariance is approximate because the domain is rectangular and sampling is discrete.
 
-**Equivariance Rules**
-- Pointwise nonlinearity preserves equivariance (see 2-27 image).
-- Projection and group action commute; basis-domain transforms preserve equivariance (see 3-1 image).
-- Any cross-m mixing breaks SO(2) equivariance.
+## Implementation Status
+- Core SO(2) layer is implemented in `neuralop/layers/so2_equivariant.py`.
+- Pure SO2 model wrapper is implemented in `neuralop/models/so2fno.py`.
+- Layer-wise mixed model is implemented in `neuralop/models/hybrid_fno.py`.
+- Existing experiment scripts:
+  - `scripts/so2fno_demo.py`: rotation sanity check.
+  - `scripts/so2fno_darcy_train_infer.py`: small Darcy train + infer script.
+  - `scripts/so2fno_vs_fno_darcy.py`: early SO2FNO vs FNO comparison.
+  - `scripts/so2fno_vs_fno_darcy_schedule.py`: scheduled low-frequency comparison.
+  - `scripts/hybrid_fno_vs_fno_so2_best.py`: current best three-way comparison.
+  - `scripts/fno_darcy_baseline.py`: FNO baseline CLI for Darcy.
+  - `scripts/hybrid_fno_darcy_baseline.py`: HybridFNO baseline CLI for Darcy.
 
-**Domain & Boundary**
-- Domain is a full rectangle (no inscribed-circle cropping).
-- Boundary condition is unknown but consistent within the dataset.
-- Equivariance is approximate due to rectangular truncation and discretization.
+## Current Evidence
+Best completed comparison so far is still a small Darcy setting:
+- Data: `data/PDE/darcy_train_16.pt`, `darcy_test_16.pt`, `darcy_test_32.pt`
+- Train/test setup: `n_train=100`, `n_tests=[100, 50]`, `train_resolution=16`, `test_resolutions=[16, 32]`
+- Training: 20 epochs, `AdamW(lr=8e-3, weight_decay=1e-4)`, cosine schedule, seed 0
+- SO2 schedule: increase `m_max`, keep `n_radial=8`
+- FNO schedule: increase square Fourier modes uniformly
 
-**Basis Choice**
-- Angular: `e^{i m theta}`.
-- Radial (default): Fourier-Bessel `J_m(alpha_{m,l} * r / R)`.
-- Alternatives (future): Zernike / Laguerre-Gaussian / RBF.
+Results:
+- SO2FNO: `16_h1=0.5406`, `16_l2=0.3098`, `32_h1=0.6702`, `32_l2=0.3091`
+- FNO: `16_h1=0.4215`, `16_l2=0.3125`, `32_h1=0.5348`, `32_l2=0.3168`
+- HybridFNO: `16_h1=0.5183`, `16_l2=0.2960`, `32_h1=0.6573`, `32_l2=0.2928`
 
-**Approximate Equivariance Sources**
-- Rectangular truncation breaks continuous orthogonality.
-- Discrete sampling turns integrals into sums.
+Current interpretation:
+- Pure FNO is still best on `H1`.
+- HybridFNO currently gives the best `L2`, but not the best `H1`.
+- Small-grid Darcy is enough for debugging and trend detection, but not enough to justify a model claim.
 
-**Optional: Discrete Orthonormalization (Switchable)**
-- Orthonormalize bases under discrete inner product to improve projection-reconstruction stability.
-- Default QR; Cholesky is faster but more fragile; SVD fallback for robustness.
+## Important Repo Notes
+- `models/`, `data/`, and `experiments/` are symlinks to `..`.
+- Save paths should therefore be treated as shared external locations, not purely local directories.
+- `models_local/` exists in this repo and can be used for workspace-local temporary outputs if needed.
 
-**Module Map (Conceptual)**
-- `BasisBuilder`: construct `phi_{m,l}(x,y)` on the rectangular grid.
-- `Projector`: compute coefficients `c_{m,l}` by discrete summation.
-- `CoeffOperator`: per-m linear transform (block diagonal, no cross-m mixing; channel mixing allowed like FNO).
-- `Nonlinearity`: spatial pointwise (default) or coefficient-gated.
-- `Reconstructor`: reconstruct output from coefficients.
-- `Ortho(Optional)`: discrete orthonormalization pre-process.
+## Decision on Baselines
+`scripts/hybrid_fno_darcy_baseline.py` should not replace a pure `scripts/so2fno_darcy_baseline.py` for reporting.
 
-**Experiments (Planned)**
-- Equivariance test: random rotations, compare `f(Rx)` vs `R f(x)` (L2 / relative / spectral consistency).
-- Baseline: FNO vs SO(2)-eq NO (rotation generalization, sample efficiency).
-- Nonlinearity: spatial pointwise vs coefficient-gated.
-- Boundary condition sensitivity: Dirichlet/Neumann assumption stability.
-- Efficiency: speed / memory / params vs FNO.
-- PINO: `L_data` vs `L_data + L_pde` stability.
+Reason:
+- HybridFNO is a different model class. Its results cannot isolate the effect of pure SO(2) equivariance.
+- A clean comparison needs three separate baselines: `FNO`, `SO2FNO`, and `HybridFNO`.
+- The hybrid script can be reused as implementation infrastructure if it is generalized into a unified CLI, but it should not be the only SO2 entry point.
 
-**Experiments (Completed)**
-- `scripts/so2fno_demo.py`: SO2FNO rotation equivariance sanity check.
-- `scripts/so2fno_darcy_train_infer.py`: single-model train + infer (Darcy).
-- `scripts/so2fno_vs_fno_darcy.py`: initial SO2FNO vs FNO comparison.
-- `scripts/so2fno_vs_fno_darcy_schedule.py`: low-frequency schedules + orthonormalize toggle.
-- `scripts/hybrid_fno_demo.py`: HybridFNO forward sanity.
-- `scripts/hybrid_fno_vs_fno_so2_best.py`: best-schedule comparison (SO2FNO/FNO/HybridFNO).
+Practical note:
+- If `so2_layers == n_layers`, `HybridFNO` is close to a pure-SO2 configuration in architecture, but it is still the wrong experiment interface for baseline reporting because the script semantics and hyperparameters remain hybrid-oriented.
 
-**Experiments (Best Result Summary / Repro)**
-- Dataset: `data/PDE/darcy_train_16.pt`, tests `darcy_test_{16,32}.pt`.
-- Environment: conda env `neural`, CPU (CUDA driver warning), `num_workers=0`.
-- Data loader: `n_train=100`, `n_tests=[100, 50]`, `batch_size=16`, `test_batch_sizes=[32, 32]`, `train_resolution=16`, `test_resolutions=[16, 32]`, `encode_input=False`, `encode_output=True`.
-- Training: 20 epochs, `AdamW(lr=8e-3, weight_decay=1e-4)`, cosine LR schedule, seed=0, losses `H1` and `L2`.
-- SO2 schedule (m-only, fixed radial): `(2,8)x3, (3,8)x3, (4,8)x3, (5,8)x3, (6,8)x3, (7,8)x3, (8,8)x2`.
-- FNO schedule (uniform): `(2,2)x3, (3,3)x3, (4,4)x3, (5,5)x3, (6,6)x3, (7,7)x3, (8,8)x2`.
-- SO2FNO config: `hidden_channels=32`, `n_layers=4`, `m_max=2`, `n_radial=8`, `max_n_modes=(8,8)`, `orthonormalize=True`.
-- FNO config: `hidden_channels=32`, `n_layers=4`, `n_modes=(2,2)`, `max_n_modes=(8,8)`.
-- HybridFNO config: `hidden_channels=32`, `n_layers=4`, `so2_layers=2`, `so2_m_max=2`, `so2_n_radial=8`, `so2_max_n_modes=(8,8)`, `so2_orthonormalize=True`, FNO `n_modes=(2,2)`.
-Results (lower is better):
-- SO2FNO: `16_h1=0.5406`, `16_l2=0.3098`, `32_h1=0.6702`, `32_l2=0.3091`.
-- FNO: `16_h1=0.4215`, `16_l2=0.3125`, `32_h1=0.5348`, `32_l2=0.3168`.
-- HybridFNO: `16_h1=0.5183`, `16_l2=0.2960`, `32_h1=0.6573`, `32_l2=0.2928`.
-- Note: HybridFNO improves L2 vs both baselines, but H1 remains worse than pure FNO.
+## What Not to Prioritize Now
+The following directions are explicitly deprioritized until the core comparison protocol is stable:
+- New basis families such as Zernike, Laguerre-Gaussian, or RBF
+- Boundary-condition sensitivity studies
+- Coefficient-space gated nonlinearities
+- PINO-style PDE-loss experiments
+- Broad optimizer hunting beyond a small stability sweep
 
+These are not forbidden forever. They are just lower value than establishing whether SO2 helps under a fair and reproducible benchmark.
 
-**Progress Summary (as of 2026-03-14)**
-- Implemented SO2-equivariant layer + SO2FNO and HybridFNO models.
-- Added baseline training scripts: `scripts/fno_darcy_baseline.py` and `scripts/hybrid_fno_darcy_baseline.py` with optional wandb logging and step-level loss tracking.
-- Added sbatch scripts: `scripts/fno_darcy_baseline.sbatch`, `scripts/hybrid_fno_darcy_baseline.sbatch`, with run-dir creation for reproducibility.
-- Added model checkpoint saving and device/GPU utilization prints (via `nvidia-smi`).
-- Verified Darcy 421 dataset size: train=4000, test=1000 (in `data/PDE`).
-- Local CPU sanity run succeeded; GPU utilization on cluster still needs verification.
+## Main Bottleneck
+The main bottleneck is no longer model implementation. The bottleneck is evaluation protocol.
 
-**Open Issues / Difficulties**
-- GPU utilization often shows 0; need to confirm model/batches are on CUDA and that GPU is actually doing work.
-- `models/` is a symlink in some environments; save failures can occur. Prefer saving under run directory or a workspace-local path.
-- W&B real-time curves require online mode and API key; otherwise logs stay local/offline.
-- Short runs (e.g., 2 epochs) are dominated by startup overhead; speed comparisons may be misleading.
+Concretely, the project still lacks:
+- a unified reproducible benchmark runner,
+- a pure SO2 baseline CLI aligned with the FNO and Hybrid baselines,
+- structured result saving under `experiments/`,
+- reliable timing and GPU-utilization measurements,
+- regression tests for the SO2 layer and scheduling behavior.
 
-**Next Directions**
-- Verify GPU usage on A800: print device of model/batch and run a mid-training `nvidia-smi` snapshot.
-- Add per-batch timing (or average time per epoch) and tune `num_workers`/`pin_memory` to keep GPU busy.
-- Run full baseline (n_train=1000, n_test=200, res=421) and record metrics for comparison.
-- Decide on long-run comparison protocol (same resolution vs cross-resolution) and log results to doc.
+## Why Rotation Generalization Matters
+The most important claim behind the SO(2) design is not just that the layer is structured differently from FNO, but that the structure improves behavior under rotated inputs.
 
-**Potential Improvement Branches**
-- Radial-only schedule: fix m_max=8, increase n_radial (test H1 sensitivity).
-- Orthonormalization method: compare QR vs SVD (stability vs speed).
-- Hybrid depth: vary so2_layers (1/3/4) to trade equivariance vs capacity.
-- Basis center vs padding: validate `(W-1)/2` vs alternative center for non-square grids.
-- Radial diagonal constraint: restrict LxL to diagonal for stability.
-- Tune optimizer (lr/weight_decay) or add warmup for more stable H1.
-- Add explicit reproducibility script with CLI args for schedules.
+This needs to be validated at two different levels:
+- prediction generalization under unseen rotations,
+- and equivariance consistency under rotated inputs.
 
-**Defaults (if not specified)**
-- `cx = (W-1)/2`, `cy = (H-1)/2` (grid center).
-- `R = min(H, W) / 2`.
-- `m_max = 16`.
-- `deltaA = 1` (uniform grid weight; can be scaled if physical units are used).
-- Complex dtype for coefficients and bases.
-- Default nonlinearity is spatial pointwise.
-- Orthonormalization default: `False`.
+These are related, but they are not the same test.
 
-**TODO List**
-- [DONE] Define coordinate origin `c=(cx,cy)` and default `R`.
-- [DONE] Implement Fourier-Bessel radial basis and precompute `alpha_{m,l}`.
-- [DONE] Build basis matrix `Phi` on rectangular grid; support complex dtype and conjugate symmetry.
-- [DONE] Add discrete orthonormalization switch (QR default, SVD fallback).
-- [DONE] Implement projector/reconstructor (sum-based quadrature).
-- [DONE] Implement block-diagonal (per-m) linear transforms with channel mixing.
-- [DONE] Use spatial pointwise nonlinearity as default.
-- [DONE] Plug SO(2) block into FNO (replace SpectralConv; keep lifting/projection/skip).
-- [DONE] Allow `m_max` and radial basis count `L` as constructor params.
-- [DONE] Support max_n_modes and low-frequency training schedules.
-- [DONE] Add HybridFNO (layer-wise SO2/FNO mix).
-- [DONE] Record best run config and results for reproduction.
-- [DONE] Add FNO baseline training script aligned with paper settings (batch_norm, rel L2, wandb optional).
-- [DONE] Add HybridFNO baseline training script aligned with same settings.
-- [DONE] Add sbatch scripts for FNO/HybridFNO baselines with run-dir creation.
-- [DONE] Add model checkpoint saving for baselines.
-- [DONE] Add device/GPU utilization prints in baselines.
-- [DONE] Add step-level wandb logging for training loss.
-- [TODO] Add stability/regression tests (numerical errors, convergence, perf/memory).
-- [TODO] Produce a single CLI script for reproducing all runs end-to-end.
-- [TODO] Add per-batch timing to compare CPU/GPU throughput.
-- [TODO] Confirm GPU utilization on cluster with mid-training nvidia-smi + device checks.
-- [TODO] Save eval metrics JSON into run directory for reproducibility.
+### Prediction Generalization
+Prediction generalization asks:
 
-**Orthonormalization Error Metrics (Quantitative)**
-- Discrete Gram: `G = Phi^H W Phi`, measure `||G - I||_F` or `max|G - I|`.
-- Basis deviation: `err_k = ||phi_k - Phi_tilde Phi_tilde^H W phi_k|| / ||phi_k||`, track mean/max.
-- Random reconstruction: compare `||x - x̂|| / ||x||` (before vs after ortho).
-- Rule of thumb: `1e-3 ~ 1e-2` indicates small shape change.
+If the model is trained on only part of the rotation distribution, does it still predict accurately on rotations it did not see during training?
 
-**Pseudocode (High-Level)**
-```text
-Input: x (function sampled on rectangular grid)
-Precompute: angular Fourier + radial basis => Phi
-Optional: orthonormalize to Phi_tilde
+Planned protocol:
+- train on a restricted rotation set, e.g. only `0°`,
+- evaluate separately on `0°`, `90°`, `180°`, `270°`,
+- report `rel_l2` and `H1` for each rotation.
 
-# Project
-c = Project(x, Phi or Phi_tilde)
+Why this matters:
+- a standard FNO may fit the canonical orientation well but degrade on unseen orientations,
+- an SO(2)-biased model should ideally degrade less,
+- this directly tests whether the equivariant inductive bias improves out-of-distribution generalization.
 
-# Equivariant linear transform (per m)
-for each m:
-    c_m = A_m(c_m)  # no cross-m mixing, no cross-channel mixing
+How to interpret results:
+- compare absolute errors on each rotation,
+- compare the gap between seen and unseen rotations,
+- compare how much performance drops when moving from `rot0` to `rot1/rot2/rot3`.
 
-# Nonlinearity
-if spatial_nonlin:
-    x_tmp = Reconstruct(c, Phi or Phi_tilde)
-    x_tmp = sigma(x_tmp)
-    c = Project(x_tmp, Phi or Phi_tilde)
-else:
-    c = gated_nonlin(c)
+The most useful derived summary is:
+- seen-rotation error,
+- unseen-rotation mean error,
+- and unseen-minus-seen generalization gap.
 
-# Reconstruct
-x_out = Reconstruct(c, Phi or Phi_tilde)
+### Equivariance Validation
+Equivariance validation asks:
 
-Output: x_out
-```
+Does the model behave consistently under input rotation, i.e. is `f(Rx)` close to `R f(x)`?
 
-**Pseudocode (Detailed)**
-```python
-  # ------------------------------------------
-  # Precompute basis (once)
-  # ------------------------------------------
-  def build_basis(H, W, m_max=16, L=K, R=None, orth=True, method="qr"):
-      if R is None:
-          R = min(H, W) / 2.0
-      # grid in physical coords
-      xs = linspace(-W/2, W/2, W)
-      ys = linspace(-H/2, H/2, H)
-      X, Y = meshgrid(xs, ys)  # (H,W)
+Planned metric:
+- `||R f(x) - f(Rx)|| / ||f(Rx)||`
 
-      r = sqrt(X**2 + Y**2)
-      theta = atan2(Y, X)
+Why this matters:
+- low equivariance error shows that the implementation preserves the intended symmetry well,
+- but low equivariance error alone is not enough, because a model can be symmetry-consistent and still predict badly.
 
-      # precompute Bessel zeros alpha_{m,ℓ}
-      alpha = besselj_zeros(m_max, L)  # shape: (m_max+1, L)
+Therefore both tests are required:
+- prediction generalization tells us whether the model solves the task well on unseen rotations,
+- equivariance validation tells us whether the model actually behaves like a rotation-equivariant operator.
 
-      # build basis matrix Φ: shape (Npix, Ktotal)
-      basis = []
-      for m in range(-m_max, m_max+1):
-          abs_m = abs(m)
-          for l in range(L):
-              radial = jv(abs_m, alpha[abs_m, l] * r / R)
-              angular = exp(1j * m * theta)
-              phi = angular * radial  # (H,W)
-              basis.append(phi.reshape(-1))  # vector length Npix
+### Why This Is Still Necessary Even for an Equivariant Model
+If the model, data, domain, and discretization were all exactly SO(2)-equivariant, rotation generalization would be almost guaranteed by construction.
 
-      Φ = stack(basis, axis=1)  # (Npix, Ktotal)
-      W = (dx * dy) * I         # uniform weights
+That is not the current setting:
+- the domain is rectangular rather than rotationally symmetric,
+- the basis is sampled on a discrete grid,
+- orthogonality is only approximate,
+- the implemented SO(2) behavior is approximate rather than mathematically exact.
 
-      if orth:
-          # QR (weighted)
-          A = sqrt(W) @ Φ
-          Q, R = qr(A)                   # Q: (Npix,K), R: (K,K)
-          Φ_tilde = inv(sqrt(W)) @ Q
-          return Φ_tilde
-      else:
-          return Φ
+So the experiment is still necessary.
 
+It answers the real engineering question:
+- whether approximate SO(2) structure produces measurable gains on the actual task,
+- and whether those gains appear in prediction quality, not only in formal symmetry metrics.
 
-  # ------------------------------------------
-  # Forward operator block
-  # ------------------------------------------
-  def so2_operator_forward(x, Φ, A_m, m_max, L, orth=True):
-      # x: (B, C, H, W) real
-      B, C, H, W = x.shape
-      Npix = H*W
-      Ktotal = (2*m_max+1)*L
+## Next Experiment Plan
 
-      # project to coefficients
-      # c: (B,C,Ktotal) complex
-      c = einsum("bcn, nk -> bck", x_flat, Φ.conj())
+### Priority 0: Unify the experiment interface
+Build one reproducible experiment entry point, or at minimum align the existing baseline scripts so they all:
+- accept the same dataset, training, logging, and save arguments,
+- save `config + metrics.json + checkpoint + timing + device info`,
+- write outputs into a run directory under `experiments/`,
+- support `FNO`, `SO2FNO`, and `HybridFNO` without changing evaluation logic.
 
-      # reshape by m
-      c = c.reshape(B, C, 2*m_max+1, L)
-      # A_m: (2*m_max+1, L, L) or low-rank
-      c_out = []
-      for mi in range(2*m_max+1):
-          # (B,C,L) -> (B,C,L)
-          c_out.append(einsum("bcl, ll2 -> bcl2", c[:,:,mi,:], A_m[mi]))
-      c_out = stack(c_out, axis=2)  # (B,C,2m+1,L)
+This is the first step because every later conclusion depends on it.
 
-      # optional nonlinearity
-      # either in coeff space or back to spatial
-      # coeff gated nonlinearity:
-      # c_out = c_out * act(abs(c_out)) / (abs(c_out)+eps)
+### Priority 1: Full Darcy 421 baseline
+Run the first serious comparison on Darcy 421 with matched training protocol:
+- Models: `FNO`, `SO2FNO`, `HybridFNO`
+- Primary setting: train at 421, test at 421
+- Sample-efficiency sweep: `n_train in {100, 500, 1000}`
+- Fixed seeds: at least 3 seeds if compute allows; otherwise start with seed 0 and expand later
+- Primary metrics: relative `L2`, `H1`, parameter count, wall-clock time, peak memory
 
-      # reconstruct
-      c_out = c_out.reshape(B, C, Ktotal)
-      x_rec = einsum("bck, nk -> bcn", c_out, Φ)  # (B,C,Npix)
-      x_rec = x_rec.reshape(B, C, H, W)
+Goal:
+- determine whether SO2 or Hybrid gives a repeatable gain under a realistic training setup,
+- and whether any gain survives beyond the tiny `16 -> 32` debugging regime.
 
-      # pointwise nonlinearity (if chosen in spatial)
-      return x_rec
+### Priority 2: Rotation generalization experiment
+This is the experiment most likely to justify the SO2 design.
 
-  ———
-```
+Protocol:
+- train on a restricted set of rotations or on canonical orientation only,
+- test on unseen rotations,
+- compare `FNO`, `SO2FNO`, and `HybridFNO`,
+- report both prediction error and equivariance error.
 
-**Note References (Images)**
-- 2-27: pointwise nonlinearity preserves equivariance.
-![[Pasted image 20260207222153.png]]
-- 3-1: projection commutes with group action; basis-domain transform is equivariant.
-![[Pasted image 20260301171257.png]]
+Suggested metrics:
+- prediction `L2`
+- prediction `H1`
+- equivariance error `||R f(x) - f(Rx)|| / ||f(Rx)||`
 
-**Implementation Notes**
-- Complex dtype is intended and should match FNO's complex handling.
-- Default nonlinearity is spatial pointwise (equivariance-safe).
+If SO2 does not improve this experiment, the motivation for the model becomes much weaker.
+
+First pilot configuration:
+- models: `FNO`, `SO2FNO`, `HybridFNO`
+- train rotations: `0°` only
+- eval rotations: `0°`, `90°`, `180°`, `270°`
+- first scale: Darcy `16 -> 16`
+- first purpose: verify signal before scaling to more expensive settings
+
+If the pilot shows a clear trend, the next extension should be:
+- same protocol at larger sample counts,
+- then larger resolution,
+- then possibly continuous-angle evaluation with interpolation.
+
+### First Rotation Pilot: Result and Interpretation
+Status:
+- completed for `FNO`, `SO2FNO`, `HybridFNO`
+- protocol: train on `0°` only, evaluate on `0°`, `90°`, `180°`, `270°`
+- scale: Darcy `16 -> 16`, `n_train=100`, `n_test=100`, 20 epochs
+
+Condensed result:
+- all three models degrade on unseen rotations,
+- `SO2FNO` has the lowest equivariance error,
+- `SO2FNO` also has the smallest `H1` degradation from seen to unseen rotations,
+- but the predictive advantage over `FNO` is still small in this pilot,
+- `HybridFNO` does not show a clear advantage in this first rotation test.
+
+Representative final summary:
+- `FNO`: `rot0_rel_l2=0.00730`, unseen mean `rel_l2=0.01229`, `rel_l2_gap=0.00499`, `rot0_h1=0.3683`, unseen mean `h1=0.6210`, `h1_gap=0.2527`, `eq_mean=0.2868`
+- `HybridFNO`: `rot0_rel_l2=0.00720`, unseen mean `rel_l2=0.01270`, `rel_l2_gap=0.00549`, `rot0_h1=0.3568`, unseen mean `h1=0.6278`, `h1_gap=0.2710`, `eq_mean=0.2854`
+- `SO2FNO`: `rot0_rel_l2=0.00716`, unseen mean `rel_l2=0.01221`, `rel_l2_gap=0.00505`, `rot0_h1=0.3810`, unseen mean `h1=0.6242`, `h1_gap=0.2431`, `eq_mean=0.2766`
+
+Interpretation:
+- this pilot provides a weak but real positive signal for the SO(2) direction,
+- the SO(2) model is more symmetry-consistent and slightly more stable under rotation shift,
+- but it does not yet dominate `FNO` in predictive metrics strongly enough to claim a clear win,
+- therefore the correct next step is not to stop, but to repeat this experiment at a stronger setting rather than over-interpreting the small pilot.
+
+Current takeaway:
+- SO(2) structure appears to improve equivariance quality,
+- possible generalization benefit exists,
+- stronger evidence still requires larger or more realistic experiments.
+
+### Priority 3: Targeted ablations for the current weakness
+Current weakness is clear: SO2 variants are not beating FNO on `H1`.
+
+Only run ablations that directly address that:
+- `m_max` vs `n_radial` tradeoff under fixed budget
+- `orthonormalize`: off vs `qr` vs `svd`
+- `so2_layers`: `1, 2, 3, 4` in `HybridFNO`
+- mild optimizer stability sweep: learning rate and weight decay only
+
+Do not open many branches at once. Run these after Priority 1 has a stable baseline.
+
+### Priority 4: Throughput and GPU verification
+Efficiency claims should be made only after measurement is fixed.
+
+Required additions:
+- average batch time
+- average epoch time
+- data loading time if possible
+- GPU memory usage
+- mid-training `nvidia-smi` snapshot
+- explicit print or log of model device and batch device
+
+This is especially important because short runs are dominated by startup overhead and current GPU-utilization readings are not yet trustworthy.
+
+### Priority 5: Minimal regression tests
+Add the smallest test set needed to protect the SO2 path:
+- projection-reconstruction numerical sanity
+- orthonormalization Gram error sanity
+- `rot90` equivariance sanity
+- `n_modes` / schedule setter behavior for `SO2FNO` and `HybridFNO`
+
+Without these tests, later tuning will be hard to trust.
+
+## Immediate Action Items
+1. Add `scripts/so2fno_darcy_baseline.py` aligned with the existing FNO and Hybrid baseline CLIs.
+2. Make all baseline scripts save metrics JSON into `experiments/`.
+3. Run the first clean Darcy 421 comparison with matched logging and output format.
+4. After that, run the rotation generalization experiment.
+
+## Default Geometry Choices
+- `cx = (W - 1) / 2`
+- `cy = (H - 1) / 2`
+- `R = min(H, W) / 2`
+- `delta_area = 1`
+- default nonlinearity is spatial pointwise
+- orthonormalization default is `False`
+
+## Summary
+The project already has enough implementation to answer the real question. The next phase should focus on proving, or disproving, that SO(2) structure gives measurable benefit under a clean benchmark. Until that is established, new bases, PINO losses, and wider architectural branching are not a good use of time.

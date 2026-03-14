@@ -1,0 +1,83 @@
+{
+  "checkpoint_path": "models_local/experiments/smoke-hybrid/hybrid_fno_darcy_baseline.pt",
+  "config": {
+    "batch_size": 2,
+    "data_root": "data/PDE",
+    "download": false,
+    "encode_input": false,
+    "encode_output": true,
+    "epochs": 1,
+    "hidden_channels": 32,
+    "lr": 0.001,
+    "lr_gamma": 0.5,
+    "lr_step": 100,
+    "metrics_name": "metrics.json",
+    "n_layers": 4,
+    "n_modes": [
+      2,
+      2
+    ],
+    "n_test": 2,
+    "n_train": 4,
+    "norm": "batch_norm",
+    "num_workers": 0,
+    "run_dir": "experiments/smoke-hybrid",
+    "save_model_name": null,
+    "so2_layers": 2,
+    "so2_m_max": 2,
+    "so2_n_radial": 2,
+    "so2_orthonormalize": false,
+    "test_batch_size": 2,
+    "test_resolutions": [
+      16
+    ],
+    "train_resolution": 16,
+    "wandb": false,
+    "wandb_entity": null,
+    "wandb_mode": "online",
+    "wandb_project": "neuraloperator",
+    "wandb_run_name": null,
+    "weight_decay": 0.0
+  },
+  "device_info": {
+    "cuda_available": false,
+    "cuda_device_count": 0,
+    "device": "cpu",
+    "nvidia_smi": {
+      "available": false,
+      "error": "nvidia-smi not found"
+    },
+    "torch_version": "2.8.0+cu128"
+  },
+  "epoch_history": [
+    {
+      "16_h1": 1.0074751377105713,
+      "16_rel_l2": 0.32001593708992004,
+      "avg_batch_time_sec": 0.04941921308636665,
+      "avg_loss": 1.003484845161438,
+      "epoch": 0,
+      "eval_time_sec": 0.01626066491007805,
+      "lr": 0.001,
+      "max_memory_mib": null,
+      "train_err": 1.003484845161438,
+      "train_loop_time_sec": 0.0988384261727333
+    }
+  ],
+  "final_metrics": {
+    "16_h1": 1.0074751377105713,
+    "16_rel_l2": 0.32001593708992004,
+    "avg_batch_time_sec": 0.04941921308636665,
+    "avg_loss": 1.003484845161438,
+    "epoch": 0,
+    "eval_time_sec": 0.01626066491007805,
+    "lr": 0.001,
+    "max_memory_mib": null,
+    "train_err": 1.003484845161438,
+    "train_loop_time_sec": 0.0988384261727333
+  },
+  "model_class": "HybridFNO",
+  "model_slug": "hybrid_fno_darcy_baseline",
+  "param_count": 79201,
+  "run_dir": "models_local/experiments/smoke-hybrid",
+  "total_time_sec": 0.11735375970602036
+}

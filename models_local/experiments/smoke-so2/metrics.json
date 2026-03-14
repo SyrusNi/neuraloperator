@@ -1,0 +1,79 @@
+{
+  "checkpoint_path": "models_local/experiments/smoke-so2/so2fno_darcy_baseline.pt",
+  "config": {
+    "batch_size": 2,
+    "data_root": "data/PDE",
+    "download": false,
+    "encode_input": false,
+    "encode_output": true,
+    "epochs": 1,
+    "hidden_channels": 32,
+    "lr": 0.001,
+    "lr_gamma": 0.5,
+    "lr_step": 100,
+    "m_max": 2,
+    "metrics_name": "metrics.json",
+    "n_layers": 4,
+    "n_radial": 2,
+    "n_test": 2,
+    "n_train": 4,
+    "norm": "batch_norm",
+    "num_workers": 0,
+    "orth_method": "qr",
+    "orthonormalize": false,
+    "run_dir": "experiments/smoke-so2",
+    "save_model_name": null,
+    "test_batch_size": 2,
+    "test_resolutions": [
+      16
+    ],
+    "train_resolution": 16,
+    "wandb": false,
+    "wandb_entity": null,
+    "wandb_mode": "online",
+    "wandb_project": "neuraloperator",
+    "wandb_run_name": null,
+    "weight_decay": 0.0
+  },
+  "device_info": {
+    "cuda_available": false,
+    "cuda_device_count": 0,
+    "device": "cpu",
+    "nvidia_smi": {
+      "available": false,
+      "error": "nvidia-smi not found"
+    },
+    "torch_version": "2.8.0+cu128"
+  },
+  "epoch_history": [
+    {
+      "16_h1": 0.9700167775154114,
+      "16_rel_l2": 0.30329230427742004,
+      "avg_batch_time_sec": 0.8659208826720715,
+      "avg_loss": 0.9221080541610718,
+      "epoch": 0,
+      "eval_time_sec": 0.02111256867647171,
+      "lr": 0.001,
+      "max_memory_mib": null,
+      "train_err": 0.9221080541610718,
+      "train_loop_time_sec": 1.731841765344143
+    }
+  ],
+  "final_metrics": {
+    "16_h1": 0.9700167775154114,
+    "16_rel_l2": 0.30329230427742004,
+    "avg_batch_time_sec": 0.8659208826720715,
+    "avg_loss": 0.9221080541610718,
+    "epoch": 0,
+    "eval_time_sec": 0.02111256867647171,
+    "lr": 0.001,
+    "max_memory_mib": null,
+    "train_err": 0.9221080541610718,
+    "train_loop_time_sec": 1.731841765344143
+  },
+  "model_class": "SO2FNO",
+  "model_slug": "so2fno_darcy_baseline",
+  "param_count": 111969,
+  "run_dir": "models_local/experiments/smoke-so2",
+  "total_time_sec": 1.755496896803379
+}
