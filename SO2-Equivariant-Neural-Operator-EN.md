@@ -15,17 +15,19 @@ Build and evaluate an approximately SO(2)-equivariant neural operator on rectang
 - Core SO(2) layer is implemented in `neuralop/layers/so2_equivariant.py`.
 - Pure SO2 model wrapper is implemented in `neuralop/models/so2fno.py`.
 - Layer-wise mixed model is implemented in `neuralop/models/hybrid_fno.py`.
-- Existing experiment scripts:
-  - `scripts/so2fno_demo.py`: rotation sanity check.
-  - `scripts/so2fno_darcy_train_infer.py`: small Darcy train + infer script.
-  - `scripts/so2fno_vs_fno_darcy.py`: early SO2FNO vs FNO comparison.
-  - `scripts/so2fno_vs_fno_darcy_schedule.py`: scheduled low-frequency comparison.
-  - `scripts/hybrid_fno_vs_fno_so2_best.py`: current best three-way comparison.
-  - `scripts/fno_darcy_baseline.py`: FNO baseline CLI for Darcy.
-  - `scripts/hybrid_fno_darcy_baseline.py`: HybridFNO baseline CLI for Darcy.
+- Baseline CLIs now exist for all three model families:
+  - `scripts/fno_darcy_baseline.py`
+  - `scripts/so2fno_darcy_baseline.py`
+  - `scripts/hybrid_fno_darcy_baseline.py`
+- Shared baseline runner and logging path are implemented in `scripts/darcy_baseline_common.py`.
+- Rotation generalization experiment is implemented in `scripts/rotation_generalization_darcy.py`.
+- Result aggregation is implemented in `scripts/summarize_experiments.py`.
+- Slurm monitoring and run-directory policy are documented in:
+  - `scripts/monitor_slurm_jobs.sh`
+  - `SLURM_JOB_POLICY.md`
 
-## Current Evidence
-Best completed comparison so far is still a small Darcy setting:
+## Earlier Small-Scale Evidence
+Before the formal 421 baseline was ready, the most informative completed comparison was a small Darcy setting:
 - Data: `data/PDE/darcy_train_16.pt`, `darcy_test_16.pt`, `darcy_test_32.pt`
 - Train/test setup: `n_train=100`, `n_tests=[100, 50]`, `train_resolution=16`, `test_resolutions=[16, 32]`
 - Training: 20 epochs, `AdamW(lr=8e-3, weight_decay=1e-4)`, cosine schedule, seed 0
@@ -41,6 +43,38 @@ Current interpretation:
 - Pure FNO is still best on `H1`.
 - HybridFNO currently gives the best `L2`, but not the best `H1`.
 - Small-grid Darcy is enough for debugging and trend detection, but not enough to justify a model claim.
+
+## Formal Darcy 421 Baseline: Completed Results
+The first matched `421 -> 421` baseline has now been completed for all three models.
+
+Baseline setting in words:
+- all three models are trained directly on Darcy at resolution `421` and evaluated on the same resolution,
+- the training set contains `1000` samples and the test set contains `200` samples,
+- training uses batch size `64`, test batch size `128`, and runs for `100` epochs in the first formal comparison,
+- optimization uses `AdamW` with learning rate `1e-3`, no weight decay, and a step schedule with decay factor `0.5` every `100` epochs,
+- outputs are written to structured run directories under `experiments/`, with checkpoint, metrics JSON, timing, device information, and launch configuration.
+
+Completed run directories:
+- `0314-73404-fno-darcy-baseline`
+- `0314-73405-hybrid-fno-darcy-baseline`
+- `0314-73399-so2fno-darcy-baseline`
+
+Final metrics:
+- `FNO`: `421_rel_l2=0.000222`, `421_h1=0.141489`, params `701,793`, total time `2314s`
+- `HybridFNO`: `421_rel_l2=0.000134`, `421_h1=0.159066`, params `2,717,025`, total time `2369s`
+- `SO2FNO`: `421_rel_l2=0.000611`, `421_h1=0.338945`, params `4,732,257`, total time `2451s`
+
+Interpretation:
+- `FNO` remains the best model on `H1`.
+- `HybridFNO` is best on relative `L2`.
+- pure `SO2FNO` is clearly behind on both accuracy metrics in this first formal baseline.
+- `SO2FNO` also uses the most parameters and is the slowest of the three.
+
+Current conclusion:
+- the current evidence does not support pure `SO2FNO` as the strongest mainline model for standard Darcy prediction,
+- while `HybridFNO` remains the most plausible compromise if the SO(2) structure is to be retained.
+- for standard Darcy evaluation, `H1` is currently the most informative primary metric because it still separates the models clearly.
+- relative `L2` should be kept, but only as a secondary sanity-check metric; in the current regime it is already very small and has limited discriminative value.
 
 ## Important Repo Notes
 - `models/`, `data/`, and `experiments/` are symlinks to `..`.
@@ -69,14 +103,19 @@ The following directions are explicitly deprioritized until the core comparison 
 These are not forbidden forever. They are just lower value than establishing whether SO2 helps under a fair and reproducible benchmark.
 
 ## Main Bottleneck
-The main bottleneck is no longer model implementation. The bottleneck is evaluation protocol.
+The main bottleneck is no longer basic experiment infrastructure.
 
-Concretely, the project still lacks:
-- a unified reproducible benchmark runner,
-- a pure SO2 baseline CLI aligned with the FNO and Hybrid baselines,
-- structured result saving under `experiments/`,
-- reliable timing and GPU-utilization measurements,
-- regression tests for the SO2 layer and scheduling behavior.
+The following pieces are now in place:
+- a shared Darcy baseline runner,
+- separate baseline CLIs for `FNO`, `SO2FNO`, and `HybridFNO`,
+- structured saving under `experiments/`,
+- metrics JSON, checkpoint, timing, device information, and launch configuration recording.
+
+What remains missing is stronger evidence:
+- longer-horizon baseline reproduction for direct sanity checking,
+- more conclusive rotation-generalization experiments,
+- targeted ablations for why pure `SO2FNO` still underperforms on `H1`,
+- and minimal regression tests around the SO2 path.
 
 ## Why Rotation Generalization Matters
 The most important claim behind the SO(2) design is not just that the layer is structured differently from FNO, but that the structure improves behavior under rotated inputs.
@@ -223,6 +262,33 @@ Current takeaway:
 - possible generalization benefit exists,
 - stronger evidence still requires larger or more realistic experiments.
 
+## Longer-Horizon FNO Check: Completed
+A longer FNO-only run has been completed to check whether the direct `421 -> 421` baseline is stable under a longer training horizon.
+
+Run directory:
+- `0314-73409-fno-darcy-baseline-500ep-ntest200-bs64`
+
+Configuration:
+- train resolution `421`, test resolution `421`
+- `n_train=1000`, `n_test=200`
+- batch size `64`, test batch size `128`
+- `500` epochs
+- same optimizer family and general baseline pipeline as the shorter FNO run
+
+Final result:
+- `FNO`: `421_rel_l2=5.70e-05`, `421_h1=0.09908`
+
+Interpretation:
+- extending FNO training further improves both `rel_l2` and `H1`,
+- this confirms that the direct `421 -> 421` baseline is stable under longer training,
+- but the resulting `rel_l2` is now so small that it becomes hard to use as a main comparison signal,
+- this reinforces the decision to treat `H1` as the main baseline metric and `rel_l2` as auxiliary.
+
+Practical conclusion:
+- there is little value in spending more time aligning the project to older FNO code or older paper implementations,
+- the current codebase should be treated as its own experimental platform,
+- and the next experiments should be optimized for discriminative metrics rather than historical reproduction.
+
 ### Priority 3: Targeted ablations for the current weakness
 Current weakness is clear: SO2 variants are not beating FNO on `H1`.
 
@@ -257,10 +323,10 @@ Add the smallest test set needed to protect the SO2 path:
 Without these tests, later tuning will be hard to trust.
 
 ## Immediate Action Items
-1. Add `scripts/so2fno_darcy_baseline.py` aligned with the existing FNO and Hybrid baseline CLIs.
-2. Make all baseline scripts save metrics JSON into `experiments/`.
-3. Run the first clean Darcy 421 comparison with matched logging and output format.
-4. After that, run the rotation generalization experiment.
+1. Extend rotation generalization from `train rotations = [0]` to at least `train rotations = [0, 2]`.
+2. Run targeted `HybridFNO` ablations over `so2_layers = 1, 2, 3, 4`.
+3. Add stronger summary metrics for evaluation, such as per-sample distribution statistics and rotation-gap summaries.
+4. Add minimal regression tests for projection-reconstruction, orthogonality sanity, and `rot90` equivariance.
 
 ## Default Geometry Choices
 - `cx = (W - 1) / 2`
