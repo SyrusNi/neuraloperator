@@ -1,3 +1,4 @@
+import inspect
 import json
 import subprocess
 import time
@@ -252,13 +253,44 @@ def run_baseline(args, model, model_slug: str) -> Dict[str, Any]:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = model.to(device)
 
-    optimizer = AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
-    scheduler = torch.optim.lr_scheduler.StepLR(
-        optimizer, step_size=args.lr_step, gamma=args.lr_gamma
-    )
+    adamw_kwargs = {
+        "lr": args.lr,
+        "weight_decay": args.weight_decay,
+    }
+    if hasattr(args, "adamw_betas") and args.adamw_betas is not None:
+        adamw_kwargs["betas"] = tuple(args.adamw_betas)
+    if hasattr(args, "adamw_eps") and args.adamw_eps is not None:
+        adamw_kwargs["eps"] = args.adamw_eps
+    adamw_signature = inspect.signature(AdamW)
+    supported_adamw_kwargs = {
+        key: value for key, value in adamw_kwargs.items() if key in adamw_signature.parameters
+    }
+    optimizer = AdamW(model.parameters(), **supported_adamw_kwargs)
+
+    scheduler_name = getattr(args, "scheduler", "step")
+    if scheduler_name is None or str(scheduler_name).lower() == "none":
+        scheduler = None
+    elif str(scheduler_name).lower() == "step":
+        scheduler = torch.optim.lr_scheduler.StepLR(
+            optimizer, step_size=args.lr_step, gamma=args.lr_gamma
+        )
+    else:
+        raise ValueError(
+            f"Unsupported scheduler={scheduler_name!r}. Expected one of ['none', 'step']."
+        )
 
     rel_l2 = LpLoss(d=2, p=2, reduction="mean")
     h1 = H1Loss(d=2)
+    training_loss_name = getattr(args, "training_loss", "rel_l2")
+    if training_loss_name == "rel_l2":
+        training_loss = rel_l2
+    elif training_loss_name == "h1":
+        training_loss = h1
+    else:
+        raise ValueError(
+            f"Unsupported training_loss={training_loss_name!r}. "
+            "Expected one of ['rel_l2', 'h1']."
+        )
 
     trainer = Trainer(
         model=model,
@@ -296,7 +328,7 @@ def run_baseline(args, model, model_slug: str) -> Dict[str, Any]:
 
         for idx, sample in enumerate(train_loader):
             batch_start = time.perf_counter()
-            loss = trainer.train_one_batch(idx, sample, rel_l2)
+            loss = trainer.train_one_batch(idx, sample, training_loss)
             loss.backward()
             optimizer.step()
             optimizer.zero_grad(set_to_none=True)
@@ -318,10 +350,11 @@ def run_baseline(args, model, model_slug: str) -> Dict[str, Any]:
         train_err /= max(1, len(train_loader))
         avg_loss /= max(1, n_samples)
 
-        if isinstance(scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
-            scheduler.step(train_err)
-        else:
-            scheduler.step()
+        if scheduler is not None:
+            if isinstance(scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
+                scheduler.step(train_err)
+            else:
+                scheduler.step()
 
         eval_start = time.perf_counter()
         metrics = trainer.evaluate_all(

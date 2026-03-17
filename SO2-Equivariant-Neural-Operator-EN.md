@@ -15,10 +15,11 @@ Build and evaluate an approximately SO(2)-equivariant neural operator on rectang
 - Core SO(2) layer is implemented in `neuralop/layers/so2_equivariant.py`.
 - Pure SO2 model wrapper is implemented in `neuralop/models/so2fno.py`.
 - Layer-wise mixed model is implemented in `neuralop/models/hybrid_fno.py`.
-- Baseline CLIs now exist for all three model families:
-  - `scripts/fno_darcy_baseline.py`
-  - `scripts/so2fno_darcy_baseline.py`
-  - `scripts/hybrid_fno_darcy_baseline.py`
+- Unified Darcy baseline CLI is implemented in `scripts/run_darcy_baseline.py`.
+- Model and hyperparameter presets for the three baseline families live in:
+  - `scripts/configs/darcy_fno_baseline.json`
+  - `scripts/configs/darcy_so2fno_baseline.json`
+  - `scripts/configs/darcy_hybrid_baseline.json`
 - Shared baseline runner and logging path are implemented in `scripts/darcy_baseline_common.py`.
 - Rotation generalization experiment is implemented in `scripts/rotation_generalization_darcy.py`.
 - Result aggregation is implemented in `scripts/summarize_experiments.py`.
@@ -82,7 +83,7 @@ Current conclusion:
 - `models_local/` exists in this repo and can be used for workspace-local temporary outputs if needed.
 
 ## Decision on Baselines
-`scripts/hybrid_fno_darcy_baseline.py` should not replace a pure `scripts/so2fno_darcy_baseline.py` for reporting.
+The hybrid baseline preset should not replace the pure SO2 baseline preset for reporting.
 
 Reason:
 - HybridFNO is a different model class. Its results cannot isolate the effect of pure SO(2) equivariance.
