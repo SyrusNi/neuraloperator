@@ -1,3 +1,4 @@
+from functools import partial
 from typing import List, Union
 
 import torch
@@ -170,6 +171,10 @@ class FNOBlocks(nn.Module):
             self.non_linearity = non_linearity
 
         # One conv per layer. Only resolution_scaling_factor varies by layer index
+        conv_module_cls = conv_module.func if isinstance(conv_module, partial) else conv_module
+        uses_spectral_conv = isinstance(conv_module_cls, type) and issubclass(
+            conv_module_cls, SpectralConv
+        )
         self.convs = nn.ModuleList(
             [
                 conv_module(
@@ -194,7 +199,7 @@ class FNOBlocks(nn.Module):
                     # Only SpectralConv (and subclasses) accept enforce_hermitian_symmetry. Others ignore it
                     **(
                         {"enforce_hermitian_symmetry": enforce_hermitian_symmetry}
-                        if issubclass(conv_module, SpectralConv)
+                        if uses_spectral_conv
                         else {}
                     ),
                 )
