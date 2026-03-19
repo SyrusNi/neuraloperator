@@ -31,7 +31,7 @@
     "epochs": 300,
     "lr": 0.001,
     "weight_decay": 0.0001,
-    "lr_step": 60,
+    "lr_step": 100,
     "lr_gamma": 0.5,
     "training_loss": "h1",
     "wandb": false,
@@ -42,7 +42,7 @@
     "run_dir": null,
     "save_model_name": null,
     "metrics_name": "metrics.json",
-    "scheduler": "none",
+    "scheduler": "step",
     "adamw_betas": [
       0.9,
       0.999
