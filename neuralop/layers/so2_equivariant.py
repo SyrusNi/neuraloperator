@@ -180,6 +180,7 @@ class SO2EquivariantConv(BaseSpectralConv):
         orth_method: str = "qr",
         enforce_conjugate_symmetry: Optional[bool] = None,
         basis_dtype: Optional[torch.dtype] = None,
+        radial_mixing: str = "full",
     ):
         super().__init__(device=device, dtype=dtype)
 
@@ -241,6 +242,11 @@ class SO2EquivariantConv(BaseSpectralConv):
         self.delta_area = float(delta_area)
         self.orthonormalize = orthonormalize
         self.orth_method = orth_method
+        self.radial_mixing = str(radial_mixing).lower()
+        if self.radial_mixing not in {"full", "diagonal"}:
+            raise ValueError(
+                f"radial_mixing must be one of ['full', 'diagonal'], got {radial_mixing!r}"
+            )
         if basis_dtype is not None and not torch.is_complex(torch.empty((), dtype=basis_dtype)):
             raise ValueError("basis_dtype must be a complex dtype (torch.cfloat or torch.cdouble)")
         self.basis_dtype = basis_dtype
@@ -262,11 +268,12 @@ class SO2EquivariantConv(BaseSpectralConv):
         else:
             init_std = float(init_std)
 
-        if self.enforce_conjugate_symmetry:
+        mode_dim = self.max_m_max + 1 if self.enforce_conjugate_symmetry else 2 * self.max_m_max + 1
+        if self.radial_mixing == "full":
             weight_shape = (
                 in_channels,
                 out_channels,
-                self.max_m_max + 1,
+                mode_dim,
                 self.max_n_radial,
                 self.max_n_radial,
             )
@@ -274,8 +281,7 @@ class SO2EquivariantConv(BaseSpectralConv):
             weight_shape = (
                 in_channels,
                 out_channels,
-                2 * self.max_m_max + 1,
-                self.max_n_radial,
+                mode_dim,
                 self.max_n_radial,
             )
 
@@ -396,18 +402,25 @@ class SO2EquivariantConv(BaseSpectralConv):
         if self.enforce_conjugate_symmetry:
             m_values = torch.arange(-self.m_max, self.m_max + 1, device=c.device)
             abs_idx = torch.abs(m_values)
-            weight_full = self.weight[:, :, : self.m_max + 1, : self.n_radial, : self.n_radial]
+            if self.radial_mixing == "full":
+                weight_full = self.weight[:, :, : self.m_max + 1, : self.n_radial, : self.n_radial]
+            else:
+                weight_full = self.weight[:, :, : self.m_max + 1, : self.n_radial]
             weight_full = weight_full[:, :, abs_idx]
             neg_mask = (m_values < 0)
-            weight_full = torch.where(
-                neg_mask.view(1, 1, -1, 1, 1), weight_full.conj(), weight_full
-            )
+            expand_shape = (1, 1, -1) + (1,) * (weight_full.ndim - 3)
+            weight_full = torch.where(neg_mask.view(*expand_shape), weight_full.conj(), weight_full)
         else:
             # slice the centered band of modes for current m_max
             start = self.max_m_max - self.m_max
             end = start + m_count
-            weight_full = self.weight[:, :, start:end, : self.n_radial, : self.n_radial]
-        return torch.einsum("biml,iomlk->bomk", c, weight_full)
+            if self.radial_mixing == "full":
+                weight_full = self.weight[:, :, start:end, : self.n_radial, : self.n_radial]
+            else:
+                weight_full = self.weight[:, :, start:end, : self.n_radial]
+        if self.radial_mixing == "full":
+            return torch.einsum("biml,iomlk->bomk", c, weight_full)
+        return torch.einsum("biml,ioml->boml", c, weight_full)
 
     def _reconstruct(self, c: torch.Tensor, Phi: torch.Tensor, H: int, W: int) -> torch.Tensor:
         B, C, M, L = c.shape

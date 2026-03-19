@@ -79,6 +79,7 @@ class HybridFNO(BaseModel, name="HybridFNO"):
         # SO2-specific
         so2_orthonormalize: bool = False,
         so2_orth_method: str = "qr",
+        so2_radial_mixing: str = "full",
         so2_delta_area: float = 1.0,
         so2_center=None,
         so2_R=None,
@@ -171,6 +172,7 @@ class HybridFNO(BaseModel, name="HybridFNO"):
                 max_n_modes=so2_max_n_modes,
                 orthonormalize=so2_orthonormalize,
                 orth_method=so2_orth_method,
+                radial_mixing=so2_radial_mixing,
                 delta_area=so2_delta_area,
                 center=so2_center,
                 R=so2_R,

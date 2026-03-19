@@ -17,7 +17,8 @@
     "so2_m_max": 8,
     "so2_n_radial": 8,
     "so2_orthonormalize": false,
-    "so2_orth_method": "qr"
+    "so2_orth_method": "qr",
+    "so2_radial_mixing": "diagonal"
   },
   "training": {
     "data_root": "data/PDE/darcy",

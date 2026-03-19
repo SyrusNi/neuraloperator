@@ -12,7 +12,8 @@
     "m_max": 8,
     "n_radial": 8,
     "orthonormalize": false,
-    "orth_method": "qr"
+    "orth_method": "qr",
+    "radial_mixing": "diagonal"
   },
   "training": {
     "data_root": "data/PDE/darcy",
