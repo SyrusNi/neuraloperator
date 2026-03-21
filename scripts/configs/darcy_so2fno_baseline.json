@@ -9,10 +9,11 @@
     "lifting_channel_ratio": 2,
     "projection_channel_ratio": 2,
     "norm": "batch_norm",
-    "m_max": 8,
-    "n_radial": 8,
+    "m_max": 16,
+    "n_radial": 16,
     "orthonormalize": false,
-    "orth_method": "qr"
+    "orth_method": "qr",
+    "radial_mixing": "diagonal"
   },
   "training": {
     "data_root": "data/PDE/darcy",
@@ -28,7 +29,7 @@
     "download": false,
     "encode_input": false,
     "encode_output": false,
-    "epochs": 300,
+    "epochs": 500,
     "lr": 0.001,
     "weight_decay": 0.0001,
     "lr_step": 100,

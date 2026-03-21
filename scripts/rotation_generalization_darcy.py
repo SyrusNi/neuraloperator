@@ -68,7 +68,7 @@ def build_parser():
     parser.add_argument("--hidden-channels", type=int, default=32)
     parser.add_argument("--n-layers", type=int, default=4)
     parser.add_argument("--norm", type=str, default="batch_norm")
-    parser.add_argument("--m-max", type=int, default=8)
+    parser.add_argument("--m-max", type=int, default=16)
     parser.add_argument("--n-radial", type=int, default=8)
     parser.add_argument("--orthonormalize", action="store_true", default=False)
     parser.add_argument("--orth-method", type=str, default="qr")

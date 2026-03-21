@@ -28,7 +28,7 @@
     "download": false,
     "encode_input": false,
     "encode_output": false,
-    "epochs": 300,
+    "epochs": 500,
     "lr": 0.001,
     "weight_decay": 0.0001,
     "lr_step": 100,
