@@ -290,6 +290,47 @@ Practical conclusion:
 - the current codebase should be treated as its own experimental platform,
 - and the next experiments should be optimized for discriminative metrics rather than historical reproduction.
 
+## Equal-Parameter 16x16 / 500 Epoch Darcy Baseline: Completed
+A new baseline round has been completed after two implementation changes:
+- the SO2 angular-mode definition was aligned to the FNO-style `n_modes` semantics,
+- and the SO2 path was switched to diagonal radial mixing so that parameter counts can be matched exactly at `16 x 16`.
+
+Matched setting:
+- train resolution `421`, test resolution `421`
+- `n_train=1000`, `n_test=200`
+- batch size `64`, test batch size `128`
+- `500` epochs
+- `AdamW(lr=1e-3, weight_decay=1e-4)`
+- step schedule with `lr_step=100`, `lr_gamma=0.5`
+- all three models have exactly `1,193,313` parameters
+
+Completed run directories:
+- `0320-73500-fno-darcy-baseline`
+- `0320-73501-so2fno-darcy-baseline`
+- `0320-73502-hybrid-fno-darcy-baseline`
+
+Final metrics:
+- `FNO`: `421_h1=0.03062`, `421_rel_l2=2.09e-4`, time `9761s`
+- `SO2FNO`: `421_h1=0.24637`, `421_rel_l2=8.97e-4`, time `13019s`
+- `HybridFNO`: `421_h1=0.26809`, `421_rel_l2=5.09e-4`, time `11388s`
+
+Best observed metrics during training:
+- `FNO`: best `421_h1=0.02724`, best `421_rel_l2=1.83e-4`
+- `SO2FNO`: best `421_h1=0.23261`, best `421_rel_l2=8.77e-4`
+- `HybridFNO`: best `421_h1=0.16339`, best `421_rel_l2=5.08e-4`
+
+Interpretation:
+- under a strictly matched parameter budget, `FNO` is still clearly the strongest model on both `H1` and relative `L2`,
+- `SO2FNO` is better than `HybridFNO` on final `H1`, but `HybridFNO` is substantially better than `SO2FNO` on relative `L2`,
+- `FNO` is also the fastest of the three despite matching parameter count,
+- `SO2FNO` is now much closer to `FNO` than the earlier under-budget `8 x 8` diagonal run, but it still does not challenge the mainline baseline,
+- diagonal radial mixing does not provide evidence of a win over FNO, and it appears especially unfavorable for `HybridFNO` on `H1`.
+
+Updated conclusion from the equal-parameter study:
+- the mainline Darcy result remains in favor of standard `FNO`,
+- the current SO(2) implementation does not justify replacing `FNO` for standard `421 -> 421` prediction,
+- if SO(2) structure is kept, its best remaining justification is still rotation behavior rather than direct in-distribution accuracy.
+
 ### Priority 3: Targeted ablations for the current weakness
 Current weakness is clear: SO2 variants are not beating FNO on `H1`.
 
@@ -297,6 +338,7 @@ Only run ablations that directly address that:
 - `m_max` vs `n_radial` tradeoff under fixed budget
 - `orthonormalize`: off vs `qr` vs `svd`
 - `so2_layers`: `1, 2, 3, 4` in `HybridFNO`
+- diagonal vs full radial mixing under a matched protocol
 - mild optimizer stability sweep: learning rate and weight decay only
 
 Do not open many branches at once. Run these after Priority 1 has a stable baseline.
@@ -338,4 +380,4 @@ Without these tests, later tuning will be hard to trust.
 - orthonormalization default is `False`
 
 ## Summary
-The project already has enough implementation to answer the real question. The next phase should focus on proving, or disproving, that SO(2) structure gives measurable benefit under a clean benchmark. Until that is established, new bases, PINO losses, and wider architectural branching are not a good use of time.
+The project already has enough implementation to answer the main in-distribution question, and the current answer is that `FNO` remains the strongest baseline on Darcy `421 -> 421`, including under the newer equal-parameter `16 x 16 / 500 epoch` comparison. The next phase should therefore focus less on generic architecture branching and more on the narrow remaining question: whether SO(2) structure yields a meaningful benefit in rotation behavior or in a very targeted ablation that directly explains the current `H1` gap. Until that is established, new bases, PINO losses, and broad architectural exploration are not a good use of time.

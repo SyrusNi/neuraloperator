@@ -107,6 +107,22 @@ def _safe_meshgrid(ys: torch.Tensor, xs: torch.Tensor):
         return torch.meshgrid(ys, xs)
 
 
+def _centered_mode_values(total_modes: int, device=None) -> torch.Tensor:
+    total_modes = int(total_modes)
+    if total_modes < 1:
+        raise ValueError("angular mode count must be >= 1")
+    negative_freqs = total_modes // 2
+    positive_freqs = total_modes - negative_freqs
+    return torch.arange(-negative_freqs, positive_freqs, device=device)
+
+
+def _max_abs_mode(total_modes: int) -> int:
+    total_modes = int(total_modes)
+    if total_modes < 1:
+        raise ValueError("angular mode count must be >= 1")
+    return total_modes // 2
+
+
 def _orthonormalize(Phi: torch.Tensor, delta_area: float, method: str) -> torch.Tensor:
     """Orthonormalize columns of Phi with respect to W=delta_area * I."""
     if method not in {"qr", "cholesky", "svd"}:
@@ -193,17 +209,17 @@ class SO2EquivariantConv(BaseSpectralConv):
         self.in_channels = in_channels
         self.out_channels = out_channels
 
-        # resolve m_max, n_radial from n_modes if not explicitly set
+        # resolve angular mode count and n_radial from n_modes if not explicitly set
         if m_max is None or n_radial is None:
             if isinstance(n_modes, int):
                 raise ValueError(
-                    "SO2EquivariantConv expects n_modes=(m_max, n_radial) "
+                    "SO2EquivariantConv expects n_modes=(angular_modes, n_radial) "
                     "or explicit m_max/n_radial"
                 )
             n_modes = list(n_modes)
             if len(n_modes) != 2:
                 raise ValueError(
-                    "SO2EquivariantConv expects n_modes to have length 2: (m_max, n_radial)"
+                    "SO2EquivariantConv expects n_modes to have length 2: (angular_modes, n_radial)"
                 )
             m_max = int(n_modes[0])
             n_radial = int(n_modes[1])
@@ -225,6 +241,7 @@ class SO2EquivariantConv(BaseSpectralConv):
 
         self.max_m_max = max_m_max
         self.max_n_radial = max_n_radial
+        self.max_abs_m = _max_abs_mode(self.max_m_max)
 
         self.m_max = int(m_max)
         self.n_radial = int(n_radial)
@@ -259,7 +276,7 @@ class SO2EquivariantConv(BaseSpectralConv):
 
         # Precompute Bessel zeros on CPU (float64 for stability)
         alpha = besselj_zeros(
-            self.max_m_max, self.max_n_radial, dtype=torch.float64, device=torch.device("cpu")
+            self.max_abs_m, self.max_n_radial, dtype=torch.float64, device=torch.device("cpu")
         )
         self.register_buffer("alpha", alpha, persistent=False)
 
@@ -268,7 +285,7 @@ class SO2EquivariantConv(BaseSpectralConv):
         else:
             init_std = float(init_std)
 
-        mode_dim = self.max_m_max + 1 if self.enforce_conjugate_symmetry else 2 * self.max_m_max + 1
+        mode_dim = self.max_abs_m + 1 if self.enforce_conjugate_symmetry else 2 * self.max_abs_m + 1
         if self.radial_mixing == "full":
             weight_shape = (
                 in_channels,
@@ -303,7 +320,7 @@ class SO2EquivariantConv(BaseSpectralConv):
     @n_modes.setter
     def n_modes(self, n_modes):
         if isinstance(n_modes, int):
-            raise ValueError("SO2EquivariantConv expects n_modes=(m_max, n_radial)")
+            raise ValueError("SO2EquivariantConv expects n_modes=(angular_modes, n_radial)")
         n_modes = list(n_modes)
         if len(n_modes) != 2:
             raise ValueError("SO2EquivariantConv expects n_modes to have length 2")
@@ -326,6 +343,12 @@ class SO2EquivariantConv(BaseSpectralConv):
         else:
             R = float(self.R)
         return R, cx, cy
+
+    def _current_m_values(self, device=None) -> torch.Tensor:
+        return _centered_mode_values(self.m_max, device=device)
+
+    def _current_max_abs_m(self) -> int:
+        return _max_abs_mode(self.m_max)
 
     def _basis_key(self, H: int, W: int, device: torch.device, dtype: torch.dtype) -> Tuple:
         R, cx, cy = self._resolve_geometry(H, W)
@@ -360,13 +383,14 @@ class SO2EquivariantConv(BaseSpectralConv):
         r = torch.sqrt(X ** 2 + Y ** 2)
         theta = torch.atan2(Y, X)
 
-        alphas = self.alpha[: self.m_max + 1, : self.n_radial].to(
+        current_max_abs_m = self._current_max_abs_m()
+        alphas = self.alpha[: current_max_abs_m + 1, : self.n_radial].to(
             device=device, dtype=real_dtype
         )
 
         basis_blocks = []
-        for m in range(-self.m_max, self.m_max + 1):
-            abs_m = abs(m)
+        for m in self._current_m_values(device=device).tolist():
+            abs_m = abs(int(m))
             # arg shape: (L, H, W)
             arg = alphas[abs_m].view(self.n_radial, 1, 1) * r / R
             radial = _bessel_jv(abs_m, arg)
@@ -398,21 +422,22 @@ class SO2EquivariantConv(BaseSpectralConv):
 
     def _apply_weights(self, c: torch.Tensor) -> torch.Tensor:
         # c: (B, Cin, M, L)
-        m_count = 2 * self.m_max + 1
+        m_values = self._current_m_values(device=c.device)
+        m_count = int(m_values.numel())
+        current_max_abs_m = self._current_max_abs_m()
         if self.enforce_conjugate_symmetry:
-            m_values = torch.arange(-self.m_max, self.m_max + 1, device=c.device)
             abs_idx = torch.abs(m_values)
             if self.radial_mixing == "full":
-                weight_full = self.weight[:, :, : self.m_max + 1, : self.n_radial, : self.n_radial]
+                weight_full = self.weight[:, :, : current_max_abs_m + 1, : self.n_radial, : self.n_radial]
             else:
-                weight_full = self.weight[:, :, : self.m_max + 1, : self.n_radial]
+                weight_full = self.weight[:, :, : current_max_abs_m + 1, : self.n_radial]
             weight_full = weight_full[:, :, abs_idx]
             neg_mask = (m_values < 0)
             expand_shape = (1, 1, -1) + (1,) * (weight_full.ndim - 3)
             weight_full = torch.where(neg_mask.view(*expand_shape), weight_full.conj(), weight_full)
         else:
-            # slice the centered band of modes for current m_max
-            start = self.max_m_max - self.m_max
+            negative_freqs = self.m_max // 2
+            start = self.max_abs_m - negative_freqs
             end = start + m_count
             if self.radial_mixing == "full":
                 weight_full = self.weight[:, :, start:end, : self.n_radial, : self.n_radial]
@@ -456,7 +481,7 @@ class SO2EquivariantConv(BaseSpectralConv):
         x_complex = x if torch.is_complex(x) else x.to(basis_dtype)
         x_flat = x_complex.reshape(x.shape[0], x.shape[1], -1)
         c = self._project(x_flat, Phi_in_conj)
-        m_count = 2 * self.m_max + 1
+        m_count = self.m_max
         c = c.reshape(x.shape[0], x.shape[1], m_count, self.n_radial)
         x_out = self._reconstruct(c, Phi_out, out_shape[0], out_shape[1])
 
@@ -481,7 +506,7 @@ class SO2EquivariantConv(BaseSpectralConv):
         x_complex = x if torch.is_complex(x) else x.to(basis_dtype)
         x_flat = x_complex.reshape(B, C, -1)
         c = self._project(x_flat, Phi_in_conj)
-        m_count = 2 * self.m_max + 1
+        m_count = self.m_max
         c = c.reshape(B, C, m_count, self.n_radial)
 
         c_out = self._apply_weights(c)

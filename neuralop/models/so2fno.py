@@ -18,7 +18,8 @@ class SO2FNO(FNO):
     Parameters
     ----------
     m_max : int, default 16
-        Maximum angular frequency (|m|) for the SO(2) basis.
+        Number of angular modes kept in the centered angular band. This follows
+        FNO-style n_modes semantics rather than using max |m| directly.
     n_radial : int, default 16
         Number of radial basis functions per angular frequency.
     orthonormalize : bool, default False

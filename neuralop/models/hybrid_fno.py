@@ -33,7 +33,7 @@ class HybridFNO(BaseModel, name="HybridFNO"):
     so2_layers : int
         Number of initial layers to use SO2EquivariantConv. Remaining layers use SpectralConv.
     so2_m_max : int
-        Max angular frequency for SO2 blocks.
+        Number of angular modes kept in the centered SO2 angular band.
     so2_n_radial : int
         Radial basis count for SO2 blocks.
     so2_max_n_modes : Tuple[int, int] or None
@@ -50,7 +50,7 @@ class HybridFNO(BaseModel, name="HybridFNO"):
         hidden_channels: int,
         n_layers: int = 4,
         so2_layers: int = 2,
-        so2_m_max: int = 8,
+        so2_m_max: int = 16,
         so2_n_radial: int = 8,
         so2_max_n_modes: Tuple[int, int] = None,
         lifting_channel_ratio: Number = 2,

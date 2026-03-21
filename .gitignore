@@ -85,3 +85,4 @@ target/
 /models
 /experiments
 /wandb
+/.agents

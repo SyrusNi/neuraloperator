@@ -1,1 +1,0 @@
-srun --pty -N 1 -n 1 -p a800 -q unlimited_time --gres=gpu:1 -t 4:00:00 /bin/bash
