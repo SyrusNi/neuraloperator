@@ -1,13 +1,14 @@
 {
   "model_type": "fno",
-  "model_slug": "fno_darcy_smoke",
+  "model_slug": "fno_navier_stokes_3d_baseline",
   "model": {
     "n_modes": [
-      16,
-      16
+      8,
+      8,
+      6
     ],
     "hidden_channels": 32,
-    "in_channels": 1,
+    "in_channels": 10,
     "out_channels": 1,
     "n_layers": 4,
     "lifting_channel_ratio": 2,
@@ -15,11 +16,7 @@
     "norm": "batch_norm"
   },
   "training": {
-    "data_root": "data/PDE/darcy",
-    "train_resolution": 421,
-    "test_resolutions": [
-      421
-    ],
+    "data_root": "data/PDE/NS_3d",
     "n_train": 1000,
     "n_test": 200,
     "batch_size": 64,
@@ -28,7 +25,7 @@
     "download": false,
     "encode_input": false,
     "encode_output": false,
-    "epochs": 1,
+    "epochs": 500,
     "lr": 0.001,
     "weight_decay": 0.0001,
     "lr_step": 100,
@@ -47,6 +44,10 @@
       0.9,
       0.999
     ],
-    "adamw_eps": 1e-08
+    "adamw_eps": 1e-08,
+    "train_path": "data/PDE/NS_3d/ns_V1e-3_N5000_T50_train.pt",
+    "test_paths": [
+      "data/PDE/NS_3d/ns_V1e-3_N5000_T50_test.pt"
+    ]
   }
 }

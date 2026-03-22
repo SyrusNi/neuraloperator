@@ -1,5 +1,11 @@
 from .darcy import DarcyDataset, load_darcy_flow_small
 from .navier_stokes import NavierStokesDataset, load_navier_stokes_pt
+from .navier_stokes_3d import (
+    NavierStokes3DDataset,
+    NavierStokes3DPTDataset,
+    load_navier_stokes_3d,
+    load_navier_stokes_3d_pt,
+)
 from .pt_dataset import PTDataset
 from .burgers import Burgers1dTimeDataset, load_mini_burgers_1dtime
 from .dict_dataset import DictDataset
