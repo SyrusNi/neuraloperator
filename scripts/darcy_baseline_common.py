@@ -279,11 +279,12 @@ def run_baseline(args, model, model_slug: str) -> Dict[str, Any]:
             f"Unsupported scheduler={scheduler_name!r}. Expected one of ['none', 'step']."
         )
 
-    rel_l2 = LpLoss(d=2, p=2, reduction="mean")
+    train_rel_l2 = LpLoss(d=2, p=2, reduction="mean")
+    eval_rel_l2 = LpLoss(d=2, p=2, reduction="sum")
     h1 = H1Loss(d=2)
     training_loss_name = getattr(args, "training_loss", "rel_l2")
     if training_loss_name == "rel_l2":
-        training_loss = rel_l2
+        training_loss = train_rel_l2
     elif training_loss_name == "h1":
         training_loss = h1
     else:
@@ -359,7 +360,7 @@ def run_baseline(args, model, model_slug: str) -> Dict[str, Any]:
         eval_start = time.perf_counter()
         metrics = trainer.evaluate_all(
             epoch=epoch,
-            eval_losses={"rel_l2": rel_l2, "h1": h1},
+            eval_losses={"rel_l2": eval_rel_l2, "h1": h1},
             test_loaders=test_loaders,
             eval_modes={},
         )
