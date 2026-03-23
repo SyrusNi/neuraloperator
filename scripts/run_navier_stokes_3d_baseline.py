@@ -9,12 +9,13 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if REPO_ROOT.as_posix() not in sys.path:
     sys.path.insert(0, REPO_ROOT.as_posix())
 
-from neuralop.models import FNO
+from neuralop.models import FNO, SO2TimeFNO
 from scripts.ns3d_baseline_common import run_baseline
 
 
 DEFAULT_MODEL_SLUGS: Dict[str, str] = {
     "fno": "fno_navier_stokes_3d_baseline",
+    "so2_time_fno": "so2_time_navier_stokes_3d_baseline",
 }
 
 
@@ -44,7 +45,7 @@ def normalize_none(value: Any) -> Any:
 
 def normalize_model_kwargs(model_type: str, kwargs: Dict[str, Any]) -> Dict[str, Any]:
     normalized = normalize_none(kwargs)
-    if model_type == "fno" and "n_modes" in normalized:
+    if model_type in {"fno", "so2_time_fno"} and "n_modes" in normalized:
         normalized["n_modes"] = tuple(normalized["n_modes"])
     return normalized
 
@@ -96,6 +97,8 @@ def resolve_experiment_config(path: Path) -> Dict[str, Any]:
 def build_model(model_type: str, model_kwargs: Dict[str, Any]):
     if model_type == "fno":
         return FNO(**model_kwargs)
+    if model_type == "so2_time_fno":
+        return SO2TimeFNO(**model_kwargs)
     raise ValueError(f"Unsupported model_type={model_type!r}.")
 
 

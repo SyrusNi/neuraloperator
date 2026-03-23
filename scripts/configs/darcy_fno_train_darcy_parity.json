@@ -1,0 +1,63 @@
+{
+  "model_type": "fno",
+  "model_slug": "fno_darcy_train_darcy_parity",
+  "model": {
+    "n_modes": [
+      16,
+      16
+    ],
+    "hidden_channels": 24,
+    "in_channels": 1,
+    "out_channels": 1,
+    "n_layers": 4,
+    "lifting_channel_ratio": 2,
+    "projection_channel_ratio": 2,
+    "domain_padding": 0.0,
+    "norm": null,
+    "fno_skip": "linear",
+    "implementation": "factorized",
+    "use_channel_mlp": true,
+    "channel_mlp_expansion": 0.5,
+    "channel_mlp_dropout": 0,
+    "separable": false,
+    "factorization": null,
+    "rank": 1.0,
+    "fixed_rank_modes": false,
+    "stabilizer": null
+  },
+  "training": {
+    "data_root": "/remote-home1/zfhe/projects_nsd/neuraloperator/data/PDE/darcy",
+    "train_resolution": 421,
+    "test_resolutions": [
+      421
+    ],
+    "n_train": 1000,
+    "n_test": 100,
+    "batch_size": 8,
+    "test_batch_size": 16,
+    "num_workers": 1,
+    "download": true,
+    "encode_input": false,
+    "encode_output": false,
+    "epochs": 300,
+    "lr": 0.005,
+    "weight_decay": 0.0001,
+    "lr_step": 60,
+    "lr_gamma": 0.5,
+    "training_loss": "h1",
+    "wandb": false,
+    "wandb_project": "neuraloperator",
+    "wandb_entity": null,
+    "wandb_run_name": null,
+    "wandb_mode": "online",
+    "run_dir": null,
+    "save_model_name": null,
+    "metrics_name": "metrics.json",
+    "scheduler": "step",
+    "adamw_betas": [
+      0.9,
+      0.999
+    ],
+    "adamw_eps": 1e-08
+  }
+}

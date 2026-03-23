@@ -1,5 +1,6 @@
 from .fno import TFNO, FNO
 from .so2fno import SO2FNO
+from .so2_time_fno import SO2TimeFNO
 from .hybrid_fno import HybridFNO
 
 # only import SFNO if torch_harmonics is built locally
