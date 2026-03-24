@@ -15,17 +15,12 @@ Build and evaluate an approximately SO(2)-equivariant neural operator on rectang
 - Core SO(2) layer is implemented in `neuralop/layers/so2_equivariant.py`.
 - Pure SO2 model wrapper is implemented in `neuralop/models/so2fno.py`.
 - Layer-wise mixed model is implemented in `neuralop/models/hybrid_fno.py`.
-- Unified Darcy baseline CLI is implemented in `scripts/run_darcy_baseline.py`.
-- Model and hyperparameter presets for the three baseline families live in:
-  - `scripts/configs/darcy_fno_baseline.json`
-  - `scripts/configs/darcy_so2fno_baseline.json`
-  - `scripts/configs/darcy_hybrid_baseline.json`
-- Shared baseline runner and logging path are implemented in `scripts/darcy_baseline_common.py`.
+- Darcy baseline Slurm entrypoints are `scripts/darcy_fno_baseline.sbatch`, `scripts/darcy_so2fno_baseline.sbatch`, and `scripts/darcy_hybrid_baseline.sbatch`.
+- Model and hyperparameter presets for the three baseline families live in `scripts/configs/darcy_fno_baseline.json`, `scripts/configs/darcy_so2fno_baseline.json`, and `scripts/configs/darcy_hybrid_baseline.json`.
+- The JSON-driven Darcy training entrypoint is `scripts/train_darcy_from_json.py`.
 - Rotation generalization experiment is implemented in `scripts/rotation_generalization_darcy.py`.
 - Result aggregation is implemented in `scripts/summarize_experiments.py`.
-- Slurm monitoring and run-directory policy are documented in:
-  - `scripts/monitor_slurm_jobs.sh`
-  - `SLURM_JOB_POLICY.md`
+- Slurm monitoring and run-directory policy are documented in `scripts/monitor_slurm_jobs.sh` and `SLURM_JOB_POLICY.md`.
 
 ## Earlier Small-Scale Evidence
 Before the formal 421 baseline was ready, the most informative completed comparison was a small Darcy setting:
@@ -45,37 +40,27 @@ Current interpretation:
 - HybridFNO currently gives the best `L2`, but not the best `H1`.
 - Small-grid Darcy is enough for debugging and trend detection, but not enough to justify a model claim.
 
-## Formal Darcy 421 Baseline: Completed Results
-The first matched `421 -> 421` baseline has now been completed for all three models.
+## Formal Darcy 421 Baseline: Resubmitted on March 23, 2026
+Earlier formal Darcy baseline numbers in this note should no longer be treated as authoritative. The previous baseline runs had issues, so the current baseline of record is the resubmission made on March 23, 2026.
 
-Baseline setting in words:
+Current baseline protocol from `scripts/configs/*.json`:
 - all three models are trained directly on Darcy at resolution `421` and evaluated on the same resolution,
 - the training set contains `1000` samples and the test set contains `200` samples,
-- training uses batch size `64`, test batch size `128`, and runs for `100` epochs in the first formal comparison,
-- optimization uses `AdamW` with learning rate `1e-3`, no weight decay, and a step schedule with decay factor `0.5` every `100` epochs,
-- outputs are written to structured run directories under `experiments/`, with checkpoint, metrics JSON, timing, device information, and launch configuration.
+- training uses batch size `8`, test batch size `8`, and `num_workers=1`,
+- training runs for `500` epochs with `H1` loss and `mixed_precision=false`,
+- optimization uses `AdamW(lr=1e-3, weight_decay=1e-4, betas=(0.9, 0.999), eps=1e-8)`,
+- the scheduler uses step decay with `step_size=100` and `gamma=0.5`,
+- each job writes `launch_config.txt`, a copied sbatch script, a copied JSON config, `stdout.log`, and `stderr.log` under its run directory in `experiments/`.
 
-Completed run directories:
-- `0314-73404-fno-darcy-baseline`
-- `0314-73405-hybrid-fno-darcy-baseline`
-- `0314-73399-so2fno-darcy-baseline`
+Current resubmitted run directories:
+- `0323-73607-darcy_fno_baseline` | job `73607` | `FNO` | node `slurmd-4` | status: running
+- `0323-73608-darcy_so2fno_baseline` | job `73608` | `SO2FNO` | node `slurmd-4` | status: running
+- `0323-73606-darcy_hybrid_baseline` | job `73606` | `HybridFNO` | node `slurmd-4` | status: running
 
-Final metrics:
-- `FNO`: `421_rel_l2=0.000222`, `421_h1=0.141489`, params `701,793`, total time `2314s`
-- `HybridFNO`: `421_rel_l2=0.000134`, `421_h1=0.159066`, params `2,717,025`, total time `2369s`
-- `SO2FNO`: `421_rel_l2=0.000611`, `421_h1=0.338945`, params `4,732,257`, total time `2451s`
-
-Interpretation:
-- `FNO` remains the best model on `H1`.
-- `HybridFNO` is best on relative `L2`.
-- pure `SO2FNO` is clearly behind on both accuracy metrics in this first formal baseline.
-- `SO2FNO` also uses the most parameters and is the slowest of the three.
-
-Current conclusion:
-- the current evidence does not support pure `SO2FNO` as the strongest mainline model for standard Darcy prediction,
-- while `HybridFNO` remains the most plausible compromise if the SO(2) structure is to be retained.
-- for standard Darcy evaluation, `H1` is currently the most informative primary metric because it still separates the models clearly.
-- relative `L2` should be kept, but only as a secondary sanity-check metric; in the current regime it is already very small and has limited discriminative value.
+Current interpretation:
+- do not cite the older `0314-*` Darcy baseline metrics in this note,
+- use the three `0323-7360*` jobs above as the baseline runs of record,
+- conclusions about relative model quality should wait for these resubmitted jobs to finish.
 
 ## Important Repo Notes
 - `models/`, `data/`, and `experiments/` are symlinks to `..`.
@@ -107,13 +92,13 @@ These are not forbidden forever. They are just lower value than establishing whe
 The main bottleneck is no longer basic experiment infrastructure.
 
 The following pieces are now in place:
-- a shared Darcy baseline runner,
-- separate baseline CLIs for `FNO`, `SO2FNO`, and `HybridFNO`,
-- structured saving under `experiments/`,
-- metrics JSON, checkpoint, timing, device information, and launch configuration recording.
+- separate Darcy Slurm entrypoints for `FNO`, `SO2FNO`, and `HybridFNO`,
+- matched JSON configs for the three baseline families,
+- structured run directories under `experiments/` with launch config, copied scripts, copied configs, and log files.
 
 What remains missing is stronger evidence:
-- longer-horizon baseline reproduction for direct sanity checking,
+- completion of the March 23, 2026 Darcy baseline resubmission,
+- consolidated metric extraction and comparison after those jobs finish,
 - more conclusive rotation-generalization experiments,
 - targeted ablations for why pure `SO2FNO` still underperforms on `H1`,
 - and minimal regression tests around the SO2 path.

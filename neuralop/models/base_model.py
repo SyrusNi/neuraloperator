@@ -212,14 +212,43 @@ def get_model(config):
     model : nn.Module
         the instanciated module
     """
-    arch = config.model["model_arch"].lower()
-    model_config = config.model.copy()
+    raw_model = config["model"] if isinstance(config, dict) else config.model
+    model_config = raw_model.copy()
+    arch = model_config.get("model_arch")
+    if arch is None and isinstance(config, dict):
+        arch = config.get("model_type")
+    if arch is None:
+        raise ValueError("Model config must define model_arch or top-level model_type.")
+    arch = arch.lower()
 
-    # Remove model_arch from config as it's not a model parameter
+    if "common" in model_config:
+        common_config = model_config.pop("common")
+        if arch == "fno":
+            model_config = {**common_config, **model_config.pop("fno", {})}
+        elif arch == "so2fno":
+            model_config = {**common_config, **model_config.pop("so2", {})}
+        elif arch in {"hybrid", "hybridfno"}:
+            so2_config = model_config.pop("so2", {})
+            fno_config = model_config.pop("fno", {})
+            arch = "hybridfno"
+            model_config = {
+                **common_config,
+                "fno_n_modes": tuple(fno_config["n_modes"]),
+                "so2_layers": so2_config["layers"],
+                "so2_m_max": so2_config["m_max"],
+                "so2_n_radial": so2_config["n_radial"],
+                "so2_orthonormalize": so2_config.get("orthonormalize", False),
+                "so2_orth_method": so2_config.get("orth_method", "qr"),
+                "so2_radial_mixing": so2_config.get("radial_mixing", "full"),
+            }
+        else:
+            raise ValueError(f"Got config.arch={arch}, expected one of {available_models()}.")
+
     model_config.pop("model_arch", None)
 
-    # Set the number of input channels depending on channels in data + mg patching
-    data_channels = model_config.pop("data_channels")
+    data_channels = model_config.pop("data_channels", model_config.pop("in_channels", None))
+    if data_channels is None:
+        raise ValueError("Model config must define data_channels or in_channels.")
     try:
         patching_levels = config["patching"]["levels"]
     except KeyError:
@@ -228,7 +257,6 @@ def get_model(config):
         data_channels *= patching_levels + 1
     model_config["in_channels"] = data_channels
 
-    # Dispatch model creation
     try:
         return BaseModel._models[arch](**model_config)
     except KeyError:

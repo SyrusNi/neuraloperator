@@ -36,7 +36,7 @@
     "run_dir": null,
     "save_model_name": null,
     "metrics_name": "metrics.json",
-    "verbose": false,
+    "verbose": true,
     "print_device_info": false,
     "log_output": false,
     "wandb": {
@@ -58,7 +58,7 @@
       "norm": "batch_norm"
     },
     "fno": {
-      "n_modes": [12, 12]
+      "n_modes": [16, 16]
     },
     "so2": {
       "layers": 2,
