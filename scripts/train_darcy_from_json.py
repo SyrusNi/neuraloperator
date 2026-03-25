@@ -13,7 +13,7 @@ if REPO_ROOT.as_posix() not in sys.path:
     sys.path.insert(0, REPO_ROOT.as_posix())
 
 from neuralop import H1Loss, LpLoss, Trainer, get_model
-from neuralop.data.datasets.darcy import DarcyDataset
+from neuralop.data.datasets.darcy import load_darcy_pt
 from neuralop.data.transforms.data_processors import MGPatchingDataProcessor
 from neuralop.training import AdamW
 from neuralop.utils import count_model_params, get_wandb_api_key
@@ -61,8 +61,7 @@ def model_modes(payload):
 
 def main():
     args = parse_args()
-    if args.ckpt_dir:
-        ckpt_dir = Path(args.ckpt_dir).expanduser()
+    ckpt_dir = Path(args.ckpt_dir).expanduser() if args.ckpt_dir else None
     with Path(args.config).expanduser().open('r', encoding='utf-8') as f:
         payload = json.load(f)
 
@@ -102,31 +101,19 @@ def main():
         print(json.dumps(payload, indent=2, sort_keys=True))
         sys.stdout.flush()
 
-    test_resolutions = [int(x) for x in data_cfg['test_resolutions']]
-    n_tests = [int(data_cfg['n_test'])] * len(test_resolutions)
-    test_batch_sizes = [int(data_cfg['test_batch_size'])] * len(test_resolutions)
-    num_workers = int(data_cfg.get('num_workers', 1))
-    loader_args = {'num_workers': num_workers, 'pin_memory': True, 'persistent_workers': num_workers > 0}
-    dataset = DarcyDataset(
-        root_dir=str(Path(data_cfg['root']).expanduser()),
+    train_loader, test_loaders, data_processor = load_darcy_pt(
+        data_root=str(Path(data_cfg['root']).expanduser()),
         n_train=int(data_cfg['n_train']),
-        n_tests=n_tests,
         batch_size=int(data_cfg['batch_size']),
-        test_batch_sizes=test_batch_sizes,
         train_resolution=int(data_cfg['train_resolution']),
-        test_resolutions=test_resolutions,
+        test_resolutions=[int(data_cfg['test_resolutions'])],
+        n_tests=[int(data_cfg['n_test'])],
+        test_batch_sizes=[int(data_cfg['test_batch_size'])],
         encode_input=bool(data_cfg.get('encode_input', False)),
         encode_output=bool(data_cfg.get('encode_output', False)),
-        download=bool(data_cfg.get('download', False)),
         channel_dim=1,
         encoding='channel-wise',
     )
-    train_loader = DataLoader(dataset.train_db, batch_size=int(data_cfg['batch_size']), shuffle=True, **loader_args)
-    test_loaders = {
-        res: DataLoader(dataset.test_dbs[res], batch_size=bs, shuffle=False, **loader_args)
-        for res, bs in zip(test_resolutions, test_batch_sizes)
-    }
-    data_processor = dataset.data_processor
 
     if int(patching_cfg.get('levels', 0)) > 0:
         data_processor = MGPatchingDataProcessor(
@@ -190,7 +177,7 @@ def main():
         eval_losses=eval_losses,
     )
 
-    if args.ckpt_dir:
+    if ckpt_dir:
         trainer.checkpoint(ckpt_dir)
         if is_logger:
             print(f'Saved checkpoint to {ckpt_dir}')

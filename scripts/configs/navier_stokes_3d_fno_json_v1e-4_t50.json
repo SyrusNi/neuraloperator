@@ -1,0 +1,70 @@
+{
+  "model_type": "fno",
+  "model_slug": "fno_navier_stokes_3d_v1e-4_t50",
+  "data": {
+    "train_path": "data/PDE/NS_3d/ns_V1e-4_N5000_T50_train.pt",
+    "test_paths": "data/PDE/NS_3d/ns_V1e-4_N5000_T50_test.pt",
+    "n_train": 1000,
+    "n_test": 200,
+    "batch_size": 8,
+    "test_batch_size": 8,
+    "num_workers": 1,
+    "encode_input": false,
+    "encode_output": false,
+    "encoding": "channel-wise"
+  },
+  "train": {
+    "epochs": 500,
+    "loss": "h1",
+    "eval_interval": 1,
+    "mixed_precision": false
+  },
+  "optimizer": {
+    "name": "adamw",
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "eps": 1e-08
+  },
+  "scheduler": {
+    "name": "step",
+    "step_size": 100,
+    "gamma": 0.5
+  },
+  "logging": {
+    "run_dir": null,
+    "save_model_name": null,
+    "metrics_name": "metrics.json",
+    "verbose": true,
+    "print_device_info": false,
+    "log_output": false,
+    "wandb": {
+      "enabled": false,
+      "project": "neuraloperator",
+      "entity": null,
+      "run_name": null,
+      "mode": "online"
+    }
+  },
+  "model": {
+    "common": {
+      "in_channels": 10,
+      "out_channels": 1,
+      "hidden_channels": 20,
+      "n_layers": 4,
+      "lifting_channel_ratio": 2,
+      "projection_channel_ratio": 2,
+      "norm": "batch_norm"
+    },
+    "fno": {
+      "n_modes": [
+        16,
+        16,
+        12
+      ]
+    }
+  }
+}

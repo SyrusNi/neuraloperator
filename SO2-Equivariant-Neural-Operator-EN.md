@@ -40,27 +40,31 @@ Current interpretation:
 - HybridFNO currently gives the best `L2`, but not the best `H1`.
 - Small-grid Darcy is enough for debugging and trend detection, but not enough to justify a model claim.
 
-## Formal Darcy 421 Baseline: Resubmitted on March 23, 2026
-Earlier formal Darcy baseline numbers in this note should no longer be treated as authoritative. The previous baseline runs had issues, so the current baseline of record is the resubmission made on March 23, 2026.
+## Formal Darcy 421 Baseline: Current Best FNO Reference
+The Darcy `421 -> 421` baseline is no longer blocked on resubmission. The strongest FNO recipe observed so far is:
+- train resolution `421`, test resolution `421`
+- `n_train=1000`, `n_test=200`
+- `n_modes=[16, 16]`, `hidden_channels=24`, `n_layers=4`
+- `norm=None`
+- batch size `8`, test batch size `64`
+- `300` epochs with `H1` training loss
+- `AdamW(lr=5e-3, weight_decay=1e-4, betas=(0.9, 0.999), eps=1e-6)`
+- step schedule with `step_size=60`, `gamma=0.5`
 
-Current baseline protocol from `scripts/configs/*.json`:
-- all three models are trained directly on Darcy at resolution `421` and evaluated on the same resolution,
-- the training set contains `1000` samples and the test set contains `200` samples,
-- training uses batch size `8`, test batch size `8`, and `num_workers=1`,
-- training runs for `500` epochs with `H1` loss and `mixed_precision=false`,
-- optimization uses `AdamW(lr=1e-3, weight_decay=1e-4, betas=(0.9, 0.999), eps=1e-8)`,
-- the scheduler uses step decay with `step_size=100` and `gamma=0.5`,
-- each job writes `launch_config.txt`, a copied sbatch script, a copied JSON config, `stdout.log`, and `stderr.log` under its run directory in `experiments/`.
+Best validated result under that recipe:
+- final `421_h1=0.0104`, final `421_l2=0.0039`
+- best observed `421_h1=0.0104` at epoch `294`
+- best observed `421_l2=0.0030` at epoch `230`
 
-Current resubmitted run directories:
-- `0323-73607-darcy_fno_baseline` | job `73607` | `FNO` | node `slurmd-4` | status: running
-- `0323-73608-darcy_so2fno_baseline` | job `73608` | `SO2FNO` | node `slurmd-4` | status: running
-- `0323-73606-darcy_hybrid_baseline` | job `73606` | `HybridFNO` | node `slurmd-4` | status: running
+Independent alignment evidence points in the same direction:
+- the matched train-parity FNO setting with the same core recipe also reached `421_h1=0.01046`, `421_l2=0.00264`
+- its best observed metrics were `421_h1=0.01031` at epoch `297` and `421_l2=0.00234` at epoch `286`
 
 Current interpretation:
-- do not cite the older `0314-*` Darcy baseline metrics in this note,
-- use the three `0323-7360*` jobs above as the baseline runs of record,
-- conclusions about relative model quality should wait for these resubmitted jobs to finish.
+- the main FNO baseline of record should use the `16 x 16`, `hidden=24`, `norm=None`, `lr=5e-3`, `eps=1e-6`, `step_size=60`, `300` epoch recipe
+- `batch_norm` consistently hurts this Darcy FNO setup
+- the earlier `lr=1e-3`, `500` epoch, `batch_norm` baseline should be treated as historical rather than current best practice
+- the `n_modes=[12, 12]` variant is also clearly weaker than the `16 x 16` setting
 
 ## Important Repo Notes
 - `models/`, `data/`, and `experiments/` are symlinks to `..`.
@@ -97,8 +101,7 @@ The following pieces are now in place:
 - structured run directories under `experiments/` with launch config, copied scripts, copied configs, and log files.
 
 What remains missing is stronger evidence:
-- completion of the March 23, 2026 Darcy baseline resubmission,
-- consolidated metric extraction and comparison after those jobs finish,
+- a completed and consolidated `SO2FNO` and `HybridFNO` comparison against the now-stable FNO reference above,
 - more conclusive rotation-generalization experiments,
 - targeted ablations for why pure `SO2FNO` still underperforms on `H1`,
 - and minimal regression tests around the SO2 path.
@@ -365,4 +368,4 @@ Without these tests, later tuning will be hard to trust.
 - orthonormalization default is `False`
 
 ## Summary
-The project already has enough implementation to answer the main in-distribution question, and the current answer is that `FNO` remains the strongest baseline on Darcy `421 -> 421`, including under the newer equal-parameter `16 x 16 / 500 epoch` comparison. The next phase should therefore focus less on generic architecture branching and more on the narrow remaining question: whether SO(2) structure yields a meaningful benefit in rotation behavior or in a very targeted ablation that directly explains the current `H1` gap. Until that is established, new bases, PINO losses, and broad architectural exploration are not a good use of time.
+The project already has enough implementation to answer the main in-distribution question, and the current answer is still that standard `FNO` remains the strongest Darcy `421 -> 421` baseline. The best current FNO recipe is `n_modes=[16, 16]`, `hidden_channels=24`, `norm=None`, `AdamW(lr=5e-3, eps=1e-6, weight_decay=1e-4)`, step decay with `step_size=60`, and `300` epochs, which reaches about `421_h1=0.0104` and `421_l2=0.0039` on the direct baseline and slightly better `421_l2` in the aligned parity run. The next phase should therefore focus less on generic architecture branching and more on the narrow remaining question: whether SO(2) structure yields a meaningful benefit in rotation behavior or in a targeted ablation that can close this `H1` gap. Until that is established, new bases, PINO losses, and broad architectural exploration are not a good use of time.

@@ -4,11 +4,11 @@
   "data": {
     "root": "data/PDE/darcy",
     "train_resolution": 421,
-    "test_resolutions": [421],
+    "test_resolutions": 421,
     "n_train": 1000,
     "n_test": 200,
     "batch_size": 8,
-    "test_batch_size": 8,
+    "test_batch_size": 64,
     "num_workers": 1,
     "download": false,
     "encode_input": false,
@@ -25,7 +25,7 @@
     "lr": 0.005,
     "weight_decay": 0.0001,
     "betas": [0.9, 0.999],
-    "eps": 1e-08
+    "eps": 1e-06
   },
   "scheduler": {
     "name": "step",
@@ -51,11 +51,11 @@
     "common": {
       "in_channels": 1,
       "out_channels": 1,
-      "hidden_channels": 32,
+      "hidden_channels": 24,
       "n_layers": 4,
       "lifting_channel_ratio": 2,
       "projection_channel_ratio": 2,
-      "norm": "batch_norm"
+      "norm": null
     },
     "fno": {
       "n_modes": [16, 16]
