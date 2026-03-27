@@ -64,7 +64,7 @@
       "layers": 2,
       "m_max": 16,
       "n_radial": 16,
-      "orthonormalize": false,
+      "orthonormalize": true,
       "orth_method": "qr",
       "radial_mixing": "diagonal"
     }

@@ -7,31 +7,31 @@
     "n_train": 1000,
     "n_test": 200,
     "batch_size": 8,
-    "test_batch_size": 8,
+    "test_batch_size": 64,
     "num_workers": 1,
     "encode_input": false,
     "encode_output": false,
     "encoding": "channel-wise"
   },
   "train": {
-    "epochs": 500,
+    "epochs": 300,
     "loss": "h1",
     "eval_interval": 1,
     "mixed_precision": false
   },
   "optimizer": {
     "name": "adamw",
-    "lr": 0.001,
+    "lr": 0.005,
     "weight_decay": 0.0001,
     "betas": [
       0.9,
       0.999
     ],
-    "eps": 1e-08
+    "eps": 1e-06
   },
   "scheduler": {
     "name": "step",
-    "step_size": 100,
+    "step_size": 60,
     "gamma": 0.5
   },
   "logging": {
@@ -57,7 +57,7 @@
       "n_layers": 4,
       "lifting_channel_ratio": 2,
       "projection_channel_ratio": 2,
-      "norm": "batch_norm"
+      "norm": null
     },
     "fno": {
       "n_modes": [
