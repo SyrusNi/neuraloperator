@@ -227,6 +227,7 @@ def load_darcy_pt(
         num_workers=num_workers,
         pin_memory=True,
         persistent_workers=False,
+        shuffle = True
     )
 
     test_loaders = {}

@@ -1,8 +1,9 @@
 """
-HybridFNO - Layer-wise hybrid of SO(2)-equivariant and standard FNO blocks.
+HybridFNO - FNO backbone with a gated SO(2) residual correction branch.
 
-Implements a simple layer-level mix: first `so2_layers` use SO2EquivariantConv,
-remaining layers use standard SpectralConv.
+Each layer uses a standard FNO block as the main path. The first `so2_layers`
+also add an SO(2)-equivariant correction computed in parallel and gated by a
+learnable scalar.
 """
 from functools import partial
 from typing import Tuple, List, Union, Literal
@@ -26,12 +27,12 @@ Number = Union[float, int]
 
 
 class HybridFNO(BaseModel, name="HybridFNO"):
-    """Layer-wise hybrid of SO2 and standard FNO blocks.
+    """FNO backbone with gated SO(2) residual corrections.
 
     Parameters
     ----------
     so2_layers : int
-        Number of initial layers to use SO2EquivariantConv. Remaining layers use SpectralConv.
+        Number of initial layers that receive an SO(2) residual correction.
     so2_m_max : int
         Number of angular modes kept in the centered SO2 angular band.
     so2_n_radial : int
@@ -39,7 +40,9 @@ class HybridFNO(BaseModel, name="HybridFNO"):
     so2_max_n_modes : Tuple[int, int] or None
         Maximum modes for SO2 blocks (used for incremental-style schedules).
     fno_n_modes : Tuple[int, ...]
-        n_modes for standard FNO blocks.
+        n_modes for the FNO backbone blocks.
+    so2_gate_init : float
+        Initial value for the learnable SO(2) residual gate on each corrected layer.
     """
 
     def __init__(
@@ -53,6 +56,7 @@ class HybridFNO(BaseModel, name="HybridFNO"):
         so2_m_max: int = 16,
         so2_n_radial: int = 8,
         so2_max_n_modes: Tuple[int, int] = None,
+        so2_gate_init: float = 0.0,
         lifting_channel_ratio: Number = 2,
         projection_channel_ratio: Number = 2,
         positional_embedding: Union[str, nn.Module] = "grid",
@@ -99,6 +103,7 @@ class HybridFNO(BaseModel, name="HybridFNO"):
         self.out_channels = out_channels
         self.n_layers = n_layers
         self.so2_layers = max(0, min(int(so2_layers), n_layers))
+        self.so2_gate_init = float(so2_gate_init)
 
         # init lifting and projection channels
         self.lifting_channel_ratio = lifting_channel_ratio
@@ -159,10 +164,33 @@ class HybridFNO(BaseModel, name="HybridFNO"):
                 resolution_scaling_factor = [resolution_scaling_factor] * self.n_layers
         self.resolution_scaling_factor = resolution_scaling_factor
 
-        # build blocks
-        self.blocks = nn.ModuleList()
-        self._fno_blocks = []
-        self._so2_blocks = []
+        # build FNO backbone used at every layer
+        self.fno_blocks = FNOBlocks(
+            in_channels=hidden_channels,
+            out_channels=hidden_channels,
+            n_modes=self._n_modes,
+            resolution_scaling_factor=resolution_scaling_factor,
+            use_channel_mlp=use_channel_mlp,
+            channel_mlp_dropout=channel_mlp_dropout,
+            channel_mlp_expansion=channel_mlp_expansion,
+            non_linearity=non_linearity,
+            stabilizer=stabilizer,
+            norm=norm,
+            preactivation=preactivation,
+            fno_skip=fno_skip,
+            channel_mlp_skip=channel_mlp_skip,
+            complex_data=complex_data,
+            max_n_modes=max_n_modes,
+            fno_block_precision=fno_block_precision,
+            rank=rank,
+            fixed_rank_modes=fixed_rank_modes,
+            implementation=implementation,
+            separable=separable,
+            factorization=factorization,
+            decomposition_kwargs=decomposition_kwargs,
+            conv_module=SpectralConv,
+            n_layers=self.n_layers,
+        )
 
         if self.so2_layers > 0:
             so2_conv = partial(
@@ -179,7 +207,7 @@ class HybridFNO(BaseModel, name="HybridFNO"):
                 enforce_conjugate_symmetry=so2_enforce_conjugate_symmetry,
                 basis_dtype=so2_basis_dtype,
             )
-            so2_block = FNOBlocks(
+            self.so2_blocks = FNOBlocks(
                 in_channels=hidden_channels,
                 out_channels=hidden_channels,
                 n_modes=self._so2_n_modes,
@@ -205,39 +233,12 @@ class HybridFNO(BaseModel, name="HybridFNO"):
                 conv_module=so2_conv,
                 n_layers=self.so2_layers,
             )
-            self.blocks.append(so2_block)
-            self._so2_blocks.append(so2_block)
-
-        remaining = self.n_layers - self.so2_layers
-        if remaining > 0:
-            fno_block = FNOBlocks(
-                in_channels=hidden_channels,
-                out_channels=hidden_channels,
-                n_modes=self._n_modes,
-                resolution_scaling_factor=resolution_scaling_factor,
-                use_channel_mlp=use_channel_mlp,
-                channel_mlp_dropout=channel_mlp_dropout,
-                channel_mlp_expansion=channel_mlp_expansion,
-                non_linearity=non_linearity,
-                stabilizer=stabilizer,
-                norm=norm,
-                preactivation=preactivation,
-                fno_skip=fno_skip,
-                channel_mlp_skip=channel_mlp_skip,
-                complex_data=complex_data,
-                max_n_modes=max_n_modes,
-                fno_block_precision=fno_block_precision,
-                rank=rank,
-                fixed_rank_modes=fixed_rank_modes,
-                implementation=implementation,
-                separable=separable,
-                factorization=factorization,
-                decomposition_kwargs=decomposition_kwargs,
-                conv_module=SpectralConv,
-                n_layers=remaining,
+            self.so2_gates = nn.Parameter(
+                torch.full((self.so2_layers,), self.so2_gate_init, dtype=torch.float32)
             )
-            self.blocks.append(fno_block)
-            self._fno_blocks.append(fno_block)
+        else:
+            self.so2_blocks = None
+            self.register_parameter("so2_gates", None)
 
         # lifting
         lifting_in_channels = self.in_channels
@@ -298,11 +299,15 @@ class HybridFNO(BaseModel, name="HybridFNO"):
         if self.domain_padding is not None:
             x = self.domain_padding.pad(x)
 
-        layer_idx = 0
-        for block in self.blocks:
-            for i in range(block.n_layers):
-                x = block(x, i, output_shape=output_shape[layer_idx])
-                layer_idx += 1
+        for layer_idx in range(self.n_layers):
+            x_input = x
+            x = self.fno_blocks(x_input, layer_idx, output_shape=output_shape[layer_idx])
+
+            if self.so2_blocks is not None and layer_idx < self.so2_layers:
+                # Treat the full SO(2) branch as a residual correction on top of
+                # the FNO backbone output. gate=0 recovers pure FNO.
+                so2_out = self.so2_blocks(x_input, layer_idx, output_shape=output_shape[layer_idx])
+                x = x + self.so2_gates[layer_idx] * so2_out
 
         if self.domain_padding is not None:
             x = self.domain_padding.unpad(x)
@@ -317,8 +322,7 @@ class HybridFNO(BaseModel, name="HybridFNO"):
     @n_modes.setter
     def n_modes(self, n_modes):
         self._n_modes = n_modes
-        for block in self._fno_blocks:
-            block.n_modes = n_modes
+        self.fno_blocks.n_modes = n_modes
 
     @property
     def so2_n_modes(self):
@@ -327,5 +331,5 @@ class HybridFNO(BaseModel, name="HybridFNO"):
     @so2_n_modes.setter
     def so2_n_modes(self, n_modes):
         self._so2_n_modes = n_modes
-        for block in self._so2_blocks:
-            block.n_modes = n_modes
+        if self.so2_blocks is not None:
+            self.so2_blocks.n_modes = n_modes

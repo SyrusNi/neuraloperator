@@ -1,8 +1,7 @@
 {
   "model_type": "hybrid",
-  "model_slug": "hybrid_fno_darcy_baseline",
+  "model_slug": "hybrid_fno_darcy_421_gated_l1",
   "data": {
-    "root": "data/PDE/darcy",
     "train_resolution": 421,
     "test_resolutions": 421,
     "n_train": 1000,
@@ -61,9 +60,10 @@
       "n_modes": [16, 16]
     },
     "so2": {
-      "layers": 2,
-      "m_max": 16,
-      "n_radial": 16,
+      "layers": 1,
+      "m_max": 12,
+      "n_radial": 8,
+      "gate_init": 0.0,
       "orthonormalize": true,
       "orth_method": "qr",
       "radial_mixing": "diagonal"

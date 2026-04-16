@@ -1,8 +1,7 @@
 {
-  "model_type": "so2fno",
-  "model_slug": "so2fno_darcy_baseline",
+  "model_type": "hybrid",
+  "model_slug": "hybrid_fno_darcy_421_gated_l1_matched_h23",
   "data": {
-    "root": "data/PDE/darcy",
     "train_resolution": 421,
     "test_resolutions": 421,
     "n_train": 1000,
@@ -51,15 +50,20 @@
     "common": {
       "in_channels": 1,
       "out_channels": 1,
-      "hidden_channels": 24,
+      "hidden_channels": 23,
       "n_layers": 4,
       "lifting_channel_ratio": 2,
       "projection_channel_ratio": 2,
       "norm": null
     },
+    "fno": {
+      "n_modes": [16, 16]
+    },
     "so2": {
-      "m_max": 16,
-      "n_radial": 16,
+      "layers": 1,
+      "m_max": 12,
+      "n_radial": 8,
+      "gate_init": 0.0,
       "orthonormalize": true,
       "orth_method": "qr",
       "radial_mixing": "diagonal"

@@ -23,6 +23,9 @@ def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', required=True, help='Path to a Darcy JSON config file.')
     parser.add_argument('--ckpt-dir', help='Directory used to save checkpoints')
+    parser.add_argument('--device', type=int, default=0, help='CUDA device index to use (default: 0)')
+    parser.add_argument('--data-root', default='D:/4/data/PDE/darcy', help='Dataset root (default: D:/4/data/PDE/darcy)')
+    parser.add_argument('--seed', default=42, type=int, help='Optional random seed. Overrides config seed when set.')
     return parser.parse_args()
 
 
@@ -59,13 +62,22 @@ def model_modes(payload):
     return [payload['model']['fno']['n_modes'], so2['m_max'], so2['n_radial']]
 
 
+def set_random_seed(seed):
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed(seed)
+        torch.cuda.manual_seed_all(seed)
+
+
 def main():
     args = parse_args()
     ckpt_dir = Path(args.ckpt_dir).expanduser() if args.ckpt_dir else None
     with Path(args.config).expanduser().open('r', encoding='utf-8') as f:
         payload = json.load(f)
 
+    seed = args.seed
     data_cfg = payload['data']
+    data_cfg['root'] = args.data_root
     train_cfg = payload['train']
     optimizer_cfg = payload['optimizer']
     scheduler_cfg = payload['scheduler']
@@ -74,7 +86,7 @@ def main():
     patching_cfg = payload.get('patching', {})
     verbose = bool(logging_cfg.get('verbose', False))
     use_wandb = bool(wandb_cfg.get('enabled', False))
-    device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
+    device = torch.device(f'cuda:{args.device}')
     is_logger = True
     model = get_model(payload).to(device)
 
@@ -99,6 +111,7 @@ def main():
     if verbose and is_logger:
         print('##### JSON CONFIG #####\n')
         print(json.dumps(payload, indent=2, sort_keys=True))
+        print(f'\nseed: {seed}')
         sys.stdout.flush()
 
     train_loader, test_loaders, data_processor = load_darcy_pt(
@@ -138,6 +151,7 @@ def main():
     l2loss, h1loss = LpLoss(d=2, p=2), H1Loss(d=2)
     train_loss = h1loss if str(train_cfg['loss']).lower() == 'h1' else l2loss
     eval_losses = {'h1': h1loss, 'l2': l2loss}
+    best_metric_name = f"{int(data_cfg['test_resolutions'])}_l2"
 
     trainer = Trainer(
         model=model,
@@ -175,12 +189,13 @@ def main():
         regularizer=False,
         training_loss=train_loss,
         eval_losses=eval_losses,
+        save_best=best_metric_name if ckpt_dir else None,
+        save_dir=ckpt_dir if ckpt_dir else './ckpt',
     )
 
     if ckpt_dir:
-        trainer.checkpoint(ckpt_dir)
         if is_logger:
-            print(f'Saved checkpoint to {ckpt_dir}')
+            print(f'Saved best checkpoint by {best_metric_name} to {ckpt_dir}')
             sys.stdout.flush()
 
     if use_wandb and is_logger:

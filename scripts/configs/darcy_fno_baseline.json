@@ -2,7 +2,6 @@
   "model_type": "fno",
   "model_slug": "fno_darcy_baseline",
   "data": {
-    "root": "data/PDE/darcy",
     "train_resolution": 421,
     "test_resolutions": 421,
     "n_train": 1000,

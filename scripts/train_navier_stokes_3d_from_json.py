@@ -2,6 +2,7 @@
 import argparse
 import json
 from pathlib import Path
+import random
 import sys
 
 import torch
@@ -21,6 +22,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', required=True, help='Path to a Navier-Stokes 3D JSON config file.')
     parser.add_argument('--ckpt-dir', help='Directory used to save checkpoints')
+    parser.add_argument('--seed', type=int, help='Optional random seed. Overrides config seed when set.')
     return parser.parse_args()
 
 
@@ -56,6 +58,39 @@ def model_modes(payload):
     so2 = payload['model']['so2']
     return [payload['model']['fno']['n_modes'], so2['m_max'], so2['n_radial']]
 
+
+def resolve_seed(payload, cli_seed):
+    if cli_seed is not None:
+        return int(cli_seed)
+
+    if payload.get('seed') is not None:
+        return int(payload['seed'])
+
+    train_cfg = payload.get('train', {})
+    if train_cfg.get('seed') is not None:
+        return int(train_cfg['seed'])
+
+    return None
+
+
+def set_random_seed(seed):
+    if seed is None:
+        return
+
+    random.seed(seed)
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+
+    if np is not None:
+        np.random.seed(seed)
+
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed(seed)
+        torch.cuda.manual_seed_all(seed)
+
 def main():
     args = parse_args()
     ckpt_dir = Path(args.ckpt_dir).expanduser() if args.ckpt_dir else None
@@ -64,6 +99,10 @@ def main():
 
     data_cfg = payload['data']
     train_cfg = payload['train']
+    seed = resolve_seed(payload, args.seed)
+    if seed is not None:
+        payload['seed'] = seed
+        set_random_seed(seed)
     optimizer_cfg = payload['optimizer']
     scheduler_cfg = payload['scheduler']
     logging_cfg = payload.get('logging', {})
@@ -104,6 +143,8 @@ def main():
     if verbose and is_logger:
         print('##### JSON CONFIG #####\n')
         print(json.dumps(payload, indent=2, sort_keys=True))
+        if seed is not None:
+            print(f'\nseed: {seed}')
         sys.stdout.flush()
 
     train_loader, test_loaders, data_processor = load_navier_stokes_3d_pt(

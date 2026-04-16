@@ -237,6 +237,7 @@ def get_model(config):
                 "so2_layers": so2_config["layers"],
                 "so2_m_max": so2_config["m_max"],
                 "so2_n_radial": so2_config["n_radial"],
+                "so2_gate_init": so2_config.get("gate_init", 0.0),
                 "so2_orthonormalize": so2_config.get("orthonormalize", False),
                 "so2_orth_method": so2_config.get("orth_method", "qr"),
                 "so2_radial_mixing": so2_config.get("radial_mixing", "full"),
