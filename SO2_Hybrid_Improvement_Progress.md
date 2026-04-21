@@ -407,6 +407,70 @@ Current interpretation:
 - the remaining open question is whether `H1` also improves consistently, or whether the present architecture is mainly an `L2` improvement
 - the current `421` evidence still supports keeping `so2_layers = 1` and focusing next on seed validation and conservative mode tuning
 
+### 8.8 Optuna Candidate on `421`, `seed = 0`
+
+An Optuna-selected candidate was also trained and compared against both the current matched hybrid and the baseline:
+
+- Optuna config: `scripts/configs/darcy_gatedhybrid_l1_optuna_candidate.json`
+- Optuna run directory: [0418-7356-darcy_gatedhybrid_l1_matched_optuna_candidate-s0](C:\Users\nishe\.codex\worktrees\9325\neuraloperator\experiments\0418-7356-darcy_gatedhybrid_l1_matched_optuna_candidate-s0)
+- Current matched reference: [0414-4172-darcy_gatedhybrid_l1_matched-s0](C:\Users\nishe\.codex\worktrees\9325\neuraloperator\experiments\0414-4172-darcy_gatedhybrid_l1_matched-s0)
+- Baseline reference: [0412-12232-darcy_fno_baseline-s0](C:\Users\nishe\.codex\worktrees\9325\neuraloperator\experiments\0412-12232-darcy_fno_baseline-s0)
+
+Configuration and parameter differences:
+
+- matched hybrid: `hidden_channels = 23`, `m_max = 12`, `n_radial = 8`, `gate_init = 0.0`
+- optuna candidate: `hidden_channels = 23`, `m_max = 8`, `n_radial = 6`, `gate_init = -0.2`
+- parameter counts:
+  - baseline `n_params = 671113`
+  - matched hybrid `n_params = 676883`
+  - optuna candidate `n_params = 649375`
+
+Relative parameter change:
+
+- optuna candidate vs matched hybrid: `-27508` parameters, about `-4.1%`
+- optuna candidate vs baseline: `-21738` parameters, about `-3.2%`
+
+From the training logs:
+
+- optuna candidate best logged `421_h1 = 0.0106` at epoch `280`
+- optuna candidate best logged `421_l2 = 0.0021` at epoch `275`
+- current matched hybrid best logged `421_h1 = 0.0108` at epoch `270`
+- current matched hybrid best logged `421_l2 = 0.0020` at epoch `296`
+
+Checkpoint-level comparisons using saved best weights:
+
+- versus the current matched hybrid:
+  - summary: [summary.json](C:\Users\nishe\.codex\worktrees\9325\neuraloperator\experiments\0418-7356-darcy_gatedhybrid_l1_matched_optuna_candidate-s0\comparison_vs_0414-4172\summary.json)
+  - output directory: [comparison_vs_0414-4172](C:\Users\nishe\.codex\worktrees\9325\neuraloperator\experiments\0418-7356-darcy_gatedhybrid_l1_matched_optuna_candidate-s0\comparison_vs_0414-4172)
+  - matched hybrid mean relative `L2 = 0.0020461`
+  - optuna candidate mean relative `L2 = 0.0021038`
+  - optuna candidate is worse than the current matched hybrid by about `2.8%` on mean relative `L2`
+- versus the baseline:
+  - summary: [summary.json](C:\Users\nishe\.codex\worktrees\9325\neuraloperator\experiments\0418-7356-darcy_gatedhybrid_l1_matched_optuna_candidate-s0\comparison_vs_0412-12232\summary.json)
+  - output directory: [comparison_vs_0412-12232](C:\Users\nishe\.codex\worktrees\9325\neuraloperator\experiments\0418-7356-darcy_gatedhybrid_l1_matched_optuna_candidate-s0\comparison_vs_0412-12232)
+  - baseline mean relative `L2 = 0.0025748`
+  - optuna candidate mean relative `L2 = 0.0021038`
+  - optuna candidate improves over baseline by about `18.3%` on mean relative `L2`
+
+Learned gate values:
+
+- current matched hybrid: `so2_gates[0] = -0.109059`
+- optuna candidate: `so2_gates[0] = -0.290342`
+
+Summary plots:
+
+- three-way summary with metrics and parameter counts: [comparison_summary_s0_with_params.png](C:\Users\nishe\.codex\worktrees\9325\neuraloperator\experiments\0418-7356-darcy_gatedhybrid_l1_matched_optuna_candidate-s0\comparison_summary_s0_with_params.png)
+- earlier summary plot: [comparison_summary_s0.png](C:\Users\nishe\.codex\worktrees\9325\neuraloperator\experiments\0418-7356-darcy_gatedhybrid_l1_matched_optuna_candidate-s0\comparison_summary_s0.png)
+
+Interpretation:
+
+- the Optuna candidate is a real improvement over the FNO baseline
+- however, it does not beat the current matched hybrid on the main checkpoint-level `L2` comparison
+- its main advantage is efficiency: it uses fewer parameters while retaining most of the matched hybrid's gain
+- the much more negative learned gate suggests a more aggressive use of the SO(2) branch, which likely explains why it helps strongly on some samples but over-corrects on others
+- the current best practical choice remains the matched hybrid if absolute `L2` is the goal
+- the Optuna candidate is a reasonable smaller model if a mild parameter reduction is worth a small loss in `L2`
+
 
 ## 9. Recommended Next Step
 
