@@ -1,11 +1,11 @@
 """Train 2D Navier-Stokes models directly from JSON configs."""
 import argparse
+import copy
 import json
 from pathlib import Path
 import sys
 
 import torch
-import wandb
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if REPO_ROOT.as_posix() not in sys.path:
@@ -22,6 +22,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', required=True, help='Path to a 2D Navier-Stokes JSON config file.')
     parser.add_argument('--ckpt-dir', help='Directory used to save checkpoints')
+    parser.add_argument('--run-dir', help='Optional run directory used to save metrics.json')
     parser.add_argument('--device', type=int, default=0, help='CUDA device index to use (default: 0)')
     parser.add_argument('--data-root', default='D:/4/data/PDE/ns_2d_1024', help='Dataset root (default: D:/4/data/PDE/ns_2d_1024)')
     parser.add_argument('--seed', default=42, type=int, help='Optional random seed. Overrides config seed when set.')
@@ -68,15 +69,45 @@ def set_random_seed(seed):
         torch.cuda.manual_seed_all(seed)
 
 
-def main():
-    args = parse_args()
-    ckpt_dir = Path(args.ckpt_dir).expanduser() if args.ckpt_dir else None
-    with Path(args.config).expanduser().open('r', encoding='utf-8') as f:
-        payload = json.load(f)
+def to_serializable(value):
+    if isinstance(value, torch.Tensor):
+        if value.ndim == 0:
+            return value.item()
+        return value.detach().cpu().tolist()
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, dict):
+        return {key: to_serializable(val) for key, val in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [to_serializable(val) for val in value]
+    return value
 
-    seed = args.seed
+
+def write_metrics_file(payload, metrics_dir, result, config_path=None):
+    metrics_dir = Path(metrics_dir).expanduser()
+    metrics_dir.mkdir(parents=True, exist_ok=True)
+    metrics_name = payload.get('logging', {}).get('metrics_name', 'metrics.json')
+    metrics_path = metrics_dir / metrics_name
+    final_metrics = to_serializable(dict(result['final_metrics']))
+    metrics_payload = {
+        'config_path': str(config_path) if config_path is not None else None,
+        'final_metrics': final_metrics,
+        'model_slug': payload.get('model_slug'),
+        'model_type': payload.get('model_type'),
+        'n_params': to_serializable(result['n_params']),
+    }
+    if result.get('seed') is not None:
+        metrics_payload['seed'] = to_serializable(result['seed'])
+    with metrics_path.open('w', encoding='utf-8') as f:
+        json.dump(metrics_payload, f, indent=2)
+    return metrics_path
+
+
+def train_navier_stokes_payload(payload, *, device, data_root=None, seed=None, ckpt_dir=None):
+    payload = copy.deepcopy(payload)
     data_cfg = payload['data']
-    data_cfg['root'] = args.data_root
+    if data_root is not None:
+        data_cfg['root'] = data_root
     train_cfg = payload['train']
     optimizer_cfg = payload['optimizer']
     scheduler_cfg = payload['scheduler']
@@ -85,14 +116,25 @@ def main():
     patching_cfg = payload.get('patching', {})
     verbose = bool(logging_cfg.get('verbose', False))
     use_wandb = bool(wandb_cfg.get('enabled', False))
-    device = torch.device(f'cuda:{args.device}')
+    wandb_module = None
+    if use_wandb:
+        try:
+            import wandb as wandb_module
+        except ModuleNotFoundError as exc:
+            raise ModuleNotFoundError(
+                'wandb is enabled in the config, but the package is not installed.'
+            ) from exc
+    if seed is None:
+        seed = payload.get('seed', train_cfg.get('seed'))
+    if seed is not None:
+        set_random_seed(int(seed))
     is_logger = True
     model = get_model(payload).to(device)
 
     common = payload['model']['common']
     if use_wandb and is_logger:
-        wandb.login(key=get_wandb_api_key())
-        wandb.init(
+        wandb_module.login(key=get_wandb_api_key())
+        wandb_module.init(
             config=payload,
             name=wandb_cfg.get('run_name') or '_'.join(
                 str(x) for x in [
@@ -177,10 +219,10 @@ def main():
                 stats['n_params_baseline'] = (baseline,)
                 stats['compression_ratio'] = (baseline / n_params,)
                 stats['space_savings'] = 1 - (n_params / baseline)
-            wandb.log(stats, commit=False)
-            wandb.watch(model)
+            wandb_module.log(stats, commit=False)
+            wandb_module.watch(model)
 
-    trainer.train(
+    final_metrics = trainer.train(
         train_loader=train_loader,
         test_loaders=test_loaders,
         optimizer=optimizer,
@@ -198,7 +240,38 @@ def main():
             sys.stdout.flush()
 
     if use_wandb and is_logger:
-        wandb.finish()
+        wandb_module.finish()
+
+    result = {
+        'seed': seed,
+        'n_params': n_params,
+        'final_metrics': to_serializable(final_metrics),
+        'best_metric_name': best_metric_name,
+    }
+    return result
+
+
+def main():
+    args = parse_args()
+    ckpt_dir = Path(args.ckpt_dir).expanduser() if args.ckpt_dir else None
+    run_dir = Path(args.run_dir).expanduser() if args.run_dir else None
+    config_path = Path(args.config).expanduser()
+    with config_path.open('r', encoding='utf-8') as f:
+        payload = json.load(f)
+
+    result = train_navier_stokes_payload(
+        payload,
+        device=torch.device(f'cuda:{args.device}'),
+        data_root=args.data_root,
+        seed=args.seed,
+        ckpt_dir=ckpt_dir,
+    )
+
+    metrics_dir = run_dir or ckpt_dir
+    if metrics_dir is not None:
+        metrics_path = write_metrics_file(payload, metrics_dir, result, config_path=config_path.resolve())
+        print(f'Metrics written to {metrics_path}')
+        sys.stdout.flush()
 
 
 if __name__ == '__main__':

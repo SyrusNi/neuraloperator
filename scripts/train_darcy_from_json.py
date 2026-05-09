@@ -29,6 +29,47 @@ def parse_args():
     return parser.parse_args()
 
 
+def ensure_list(value, *, name):
+    if isinstance(value, list):
+        if not value:
+            raise ValueError(f'{name} must not be empty.')
+        return value
+    return [value]
+
+
+def normalize_eval_lists(data_cfg):
+    test_resolutions = [int(x) for x in ensure_list(data_cfg['test_resolutions'], name='test_resolutions')]
+    n_tests = [int(x) for x in ensure_list(data_cfg['n_test'], name='n_test')]
+    test_batch_sizes = [int(x) for x in ensure_list(data_cfg['test_batch_size'], name='test_batch_size')]
+
+    if len(n_tests) == 1 and len(test_resolutions) > 1:
+        n_tests = n_tests * len(test_resolutions)
+    if len(test_batch_sizes) == 1 and len(test_resolutions) > 1:
+        test_batch_sizes = test_batch_sizes * len(test_resolutions)
+
+    if len(n_tests) != len(test_resolutions):
+        raise ValueError(
+            f'n_test must have length 1 or match test_resolutions: '
+            f'got {len(n_tests)} vs {len(test_resolutions)}.'
+        )
+    if len(test_batch_sizes) != len(test_resolutions):
+        raise ValueError(
+            f'test_batch_size must have length 1 or match test_resolutions: '
+            f'got {len(test_batch_sizes)} vs {len(test_resolutions)}.'
+        )
+
+    return test_resolutions, n_tests, test_batch_sizes
+
+
+def resolve_best_metric_name(payload, test_resolutions):
+    train_cfg = payload.get('train', {})
+    if train_cfg.get('save_best_metric'):
+        return str(train_cfg['save_best_metric'])
+    if train_cfg.get('save_best_resolution') is not None:
+        return f"{int(train_cfg['save_best_resolution'])}_l2"
+    return f"{max(int(x) for x in test_resolutions)}_l2"
+
+
 def build_scheduler(name, optimizer, scheduler_cfg, epochs):
     name = str(name).lower()
     if name in {'step', 'steplr'}:
@@ -78,6 +119,7 @@ def main():
     seed = args.seed
     data_cfg = payload['data']
     data_cfg['root'] = args.data_root
+    test_resolutions, n_tests, test_batch_sizes = normalize_eval_lists(data_cfg)
     train_cfg = payload['train']
     optimizer_cfg = payload['optimizer']
     scheduler_cfg = payload['scheduler']
@@ -119,9 +161,9 @@ def main():
         n_train=int(data_cfg['n_train']),
         batch_size=int(data_cfg['batch_size']),
         train_resolution=int(data_cfg['train_resolution']),
-        test_resolutions=[int(data_cfg['test_resolutions'])],
-        n_tests=[int(data_cfg['n_test'])],
-        test_batch_sizes=[int(data_cfg['test_batch_size'])],
+        test_resolutions=test_resolutions,
+        n_tests=n_tests,
+        test_batch_sizes=test_batch_sizes,
         encode_input=bool(data_cfg.get('encode_input', False)),
         encode_output=bool(data_cfg.get('encode_output', False)),
         channel_dim=1,
@@ -151,7 +193,7 @@ def main():
     l2loss, h1loss = LpLoss(d=2, p=2), H1Loss(d=2)
     train_loss = h1loss if str(train_cfg['loss']).lower() == 'h1' else l2loss
     eval_losses = {'h1': h1loss, 'l2': l2loss}
-    best_metric_name = f"{int(data_cfg['test_resolutions'])}_l2"
+    best_metric_name = resolve_best_metric_name(payload, test_resolutions)
 
     trainer = Trainer(
         model=model,

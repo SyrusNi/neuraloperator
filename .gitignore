@@ -86,3 +86,12 @@ target/
 /experiments
 /wandb
 /.agents
+AGENT_LOG.md
+AGENT.md
+SO2_Hybrid_Improvement_Progress.md
+.claude/
+temp/
+bash.exe.stackdump
+.codex_tmp_*
+scripts/run_remote_*.cmd
+scripts/remote_schedule_*.ps1

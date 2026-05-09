@@ -94,8 +94,10 @@ class DarcyDataset(PTDataset):
         # List of resolutions needed for dataset object
         resolutions = set(test_resolutions + [train_resolution])
 
-        # We store data at these resolutions on the Zenodo archive
-        available_resolutions = [16, 32, 64, 128, 421]
+        # The standard Zenodo archive stores 16/32/64/128/421.
+        # We also allow a locally derived 211 grid generated from 421 by exact striding.
+        available_resolutions = [16, 32, 64, 128, 211, 421]
+        downloadable_resolutions = [16, 32, 64, 128, 421]
         for res in resolutions:
             assert (
                 res in available_resolutions
@@ -110,7 +112,14 @@ class DarcyDataset(PTDataset):
                     f"darcy_train_{res}.pt" not in already_downloaded_files
                     or f"darcy_test_{res}.pt" not in already_downloaded_files
                 ):
-                    files_to_download.append(f"darcy_{res}.tgz")
+                    if res in downloadable_resolutions:
+                        files_to_download.append(f"darcy_{res}.tgz")
+                    elif res == 211:
+                        raise FileNotFoundError(
+                            "Darcy resolution 211 is not hosted on Zenodo. "
+                            "Generate darcy_train_211.pt and darcy_test_211.pt locally "
+                            "from the 421 files first."
+                        )
             download_from_zenodo_record(
                 record_id=zenodo_record_id,
                 root=root_dir,
